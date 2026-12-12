@@ -11,7 +11,6 @@ import { testDatabaseUrl } from "./test-database.ts";
 // Its own database: the sign-in page names the app a validated returnTo continues to.
 const databaseUrl = testDatabaseUrl();
 const issuer = "https://keyway.example.test";
-const transport = "http://127.0.0.1:33012";
 const redirect = "https://coder.example.test/callback";
 const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const client = (id: string) => ({
@@ -28,7 +27,6 @@ const config = readConfig({
   DATABASE_URL: databaseUrl.href,
   PUBLIC_ORIGIN: issuer,
   OIDC_ISSUER: issuer,
-  OIDC_PORT: "33012",
   TRUST_PROXY: "true",
   TRUSTED_PROXY_IPS: "127.0.0.1",
   ...gatewayEnv,
@@ -51,7 +49,10 @@ const api = createApp({
   iconStorage: null,
 });
 const oidc = createOidcServer(config, db);
-await new Promise<void>((resolve) => oidc.listen(33012, "127.0.0.1", resolve));
+await new Promise<void>((resolve) => oidc.listen(0, "127.0.0.1", resolve));
+const address = oidc.address();
+assert.ok(address && typeof address !== "string");
+const transport = "http://127.0.0.1:" + address.port;
 
 const app = (slug: string, data: { name: string; type: "OIDC" | "SAML"; enabled?: boolean }) =>
   db.application.create({
