@@ -1,0 +1,350 @@
+/* Keyway stylesheet: no third-party font requests. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./dialog.css";
+@import "../ui/styles/sheet-center.css";
+@import "./keyboard.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens: cool neutrals, graphite primary, one blue for links, focus and markers. */
+:root {
+  --radius: 0.625rem;
+  --background: #f5f6f8;
+  --foreground: #16181d;
+  --card: #ffffff;
+  --card-foreground: #16181d;
+  --popover: #ffffff;
+  --popover-foreground: #16181d;
+  --primary: #1d2230;
+  --primary-foreground: #f5f6f8;
+  --secondary: #e9ebef;
+  --secondary-foreground: #1f232b;
+  --muted: #eef0f3;
+  --muted-foreground: #636b78;
+  --accent: #e7eefb;
+  --accent-foreground: #1b3566;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success: #2e7048;
+  --success-soft: #e3efe4;
+  --warning: #97600f;
+  --warning-soft: #f7ecd6;
+  --border: #e1e4ea;
+  --input: #d5d9e0;
+  --ring: #3f74dd;
+  /* Links must read as links against near-black body text. */
+  --link: #1f5fcf;
+  /* What kind of entry an app is (書籤, 單一登入, 路由, NAS, 前置驗證): quiet, distinct hues. */
+  --kind-bookmark: #8a6534;
+  --kind-sso: #2e7048;
+  --kind-route: #36678a;
+  --kind-nas: #6e5689;
+  --kind-gateway: #636b78;
+  /* Second line in a two-series chart; the first is the ink colour. */
+  --chart-2: #2a6fb0;
+  --marker: #bcd4ff;
+  --sidebar: #eef0f3;
+  --sidebar-foreground: #262b34;
+  --sidebar-accent: #e2e5eb;
+  --sidebar-border: #dfe2e8;
+  --shadow-soft: 0 1px 2px rgb(22 24 29 / 0.05), 0 1px 1px rgb(22 24 29 / 0.03);
+  --shadow-float: 0 12px 32px -12px rgb(22 24 29 / 0.22), 0 2px 6px rgb(22 24 29 / 0.06);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-marker: var(--marker);
+  --color-link: var(--link);
+  --color-kind-bookmark: var(--kind-bookmark);
+  --color-kind-sso: var(--kind-sso);
+  --color-kind-route: var(--kind-route);
+  --color-kind-nas: var(--kind-nas);
+  --color-kind-gateway: var(--kind-gateway);
+  --color-chart-2: var(--chart-2);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-float: var(--shadow-float);
+  --ease-out: var(--ease-out);
+}
+
+/* Horizontal tab/filter rails scroll by touch or wheel without a visible bar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* A sideways rail (filter chips, a code line): it scrolls only sideways, never vertically, and
+   its end does not drag the page along (docs/UI-PATTERNS.md §5). */
+@utility rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* The canvas behind the shell (overscroll, the gap while iOS resizes the viewport). */
+    background: var(--background);
+  }
+  /* An app, not a document: the page never rubber-bands past its edges, and installed it
+     never pinch-zooms (app-zoom-lock.ts sets data-installed). */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  html[data-installed] {
+    touch-action: pan-x pan-y;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-synthesis: none;
+    min-width: 320px;
+  }
+  ::selection {
+    background: var(--marker);
+    color: var(--foreground);
+  }
+  /* Focus is drawn inside the element (DESIGN.md §10), never around it: nothing that clips
+     overflow (a sheet, a scroller, a rounded group) can cut it off. Components set their own
+     (focus-inset); this is the fallback. A text field shows the caret and a thin edge only. */
+  :focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+  :is(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"]
+    ),
+    textarea,
+    select,
+    [contenteditable]:not([contenteditable="false"])
+  ):focus-visible {
+    outline-width: 1px;
+    outline-offset: -1px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  /* Selection: chrome and controls are not selectable, like an app's; data and content are.
+     Not selectable: bars, tabs, buttons, switches, segmented controls, captions and field
+     labels, row titles, icons, toasts. Selectable: fields, code and monospaced values,
+     paragraphs, table cells, and anything marked data-selectable (row values and second lines).
+     No grey tap flash: pressed states come from :active instead. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable="false"]),
+    pre,
+    code,
+    kbd,
+    samp,
+    .font-mono,
+    article,
+    p,
+    td,
+    dd,
+    [role="alert"],
+    [data-selectable]
+  ) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  :is(button, [role="button"], [role="tab"], [role="switch"], nav, [data-sonner-toast])
+    :is(p, td, dd, .font-mono) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Touch screens: holding a link or button never opens the link preview or callout. */
+  @media (hover: none) and (pointer: coarse) {
+    :is(a, button, [role="button"]) {
+      -webkit-touch-callout: none;
+    }
+  }
+}
+
+/* Focus utilities (DESIGN.md §10): the line is drawn inside the element's own bounds. */
+@utility focus-inset {
+  &:focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+}
+@utility focus-inset-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+}
+/* A row in a rounded group: while focused it takes the group's corner radius. */
+@utility focus-inset-row {
+  &:focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: -2px;
+    border-radius: 20px;
+  }
+}
+/* On a filled accent or danger control: a light line set in from the edge. Combine with focus-inset. */
+@utility focus-on-fill {
+  --focus-color: var(--primary-foreground);
+  --focus-offset: -4px;
+}
+
+/* Entrances that play from server HTML (no JavaScript needed): content replacing its placeholder
+   fades in. The reduced-motion rule below makes it instant. */
+@keyframes hsl-fade {
+  from {
+    opacity: 0;
+  }
+}
+@layer components {
+  .hsl-fade {
+    animation: hsl-fade 180ms ease-out backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* The one-time-code field draws its digits underneath (otp-input.tsx), so its own text stays
+   transparent even when a browser or password manager autofills it, and the autofill tint
+   never paints over the slots. */
+@layer components {
+  .otp-field,
+  .otp-field:autofill,
+  .otp-field:-webkit-autofill {
+    -webkit-text-fill-color: transparent;
+    transition: background-color 0s 600000s;
+  }
+}
+
+@keyframes otp-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Sign-in background washes (login-backdrop.tsx): soft radial tints moved by transform only. */
+@layer components {
+  .login-wash {
+    position: absolute;
+    width: 75vmax;
+    height: 75vmax;
+    border-radius: 9999px;
+    background: radial-gradient(closest-side, var(--wash), transparent);
+  }
+  .login-backdrop[data-paused] .login-wash {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .login-wash {
+      animation: none !important;
+    }
+  }
+}
+
+@keyframes login-drift-a {
+  to {
+    transform: translate3d(14vmax, 10vmax, 0) scale(1.08);
+  }
+}
+@keyframes login-drift-b {
+  to {
+    transform: translate3d(-16vmax, -8vmax, 0) scale(0.94);
+  }
+}
+@keyframes login-drift-c {
+  to {
+    transform: translate3d(-10vmax, 14vmax, 0) scale(1.1);
+  }
+}
+
+@keyframes hsl-focus-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hsl-focus-in {
+    animation: hsl-focus-in 260ms var(--ease-out) backwards;
+    transform-origin: 50% 40%;
+  }
+}

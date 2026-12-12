@@ -1,0 +1,56 @@
+# Keyway's own routes on one host. The gateway agent writes the app routes beside this file.
+# Traefik fills in {{ env "KEYWAY_HOST" }} when it loads the file.
+http:
+  routers:
+    keyway-dashboard:
+      rule: Host(`{{ env "KEYWAY_HOST" }}`)
+      priority: 1
+      entryPoints: [websecure]
+      middlewares: [keyway-headers]
+      service: keyway-dashboard
+      tls: { certResolver: letsencrypt }
+    keyway-api:
+      rule: >-
+        Host(`{{ env "KEYWAY_HOST" }}`) && (PathPrefix(`/api/`) || Path(`/health`) ||
+        Path(`/.well-known/keyway-gateway-keys.json`))
+      priority: 30
+      entryPoints: [websecure]
+      middlewares: [keyway-headers]
+      service: keyway-api
+      tls: { certResolver: letsencrypt }
+    keyway-oidc:
+      rule: >-
+        Host(`{{ env "KEYWAY_HOST" }}`) && (PathPrefix(`/.well-known/`) || Path(`/auth`) ||
+        PathPrefix(`/auth/`) || PathPrefix(`/token`) || Path(`/jwks`) || Path(`/me`) ||
+        Path(`/device`) || PathPrefix(`/device/`) || PathPrefix(`/interaction/`) || PathPrefix(`/session/`))
+      priority: 20
+      entryPoints: [websecure]
+      middlewares: [keyway-headers]
+      service: keyway-oidc
+      tls: { certResolver: letsencrypt }
+    keyway-saml:
+      rule: >-
+        Host(`{{ env "KEYWAY_HOST" }}`) && (Path(`/metadata`) || PathPrefix(`/metadata/`) ||
+        PathPrefix(`/sso/`))
+      priority: 20
+      entryPoints: [websecure]
+      middlewares: [keyway-headers]
+      service: keyway-saml
+      tls: { certResolver: letsencrypt }
+  middlewares:
+    keyway-headers:
+      headers:
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
+        stsSeconds: 31536000
+        permissionsPolicy: camera=(), microphone=(), geolocation=()
+  services:
+    keyway-dashboard:
+      loadBalancer: { servers: [{ url: "http://dashboard:80" }] }
+    keyway-api:
+      loadBalancer: { servers: [{ url: "http://api:3001" }] }
+    keyway-oidc:
+      loadBalancer: { servers: [{ url: "http://api:3002" }] }
+    keyway-saml:
+      loadBalancer: { servers: [{ url: "http://api:3003" }] }

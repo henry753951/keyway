@@ -1,0 +1,176 @@
+/* Keyway design tokens (DESIGN.md §4): the one source of colour, radius, shadow and motion
+   values for Portal and the website workspace. Apps import this through styles.css; pages
+   never write raw values. */
+
+@custom-variant dark (&:is(.dark *));
+
+/* Warm paper neutrals, deep moss primary (the one accent), lime used only as a marker. */
+:root {
+  --radius: 0.625rem;
+  /* §4.1 neutrals: background (outside groups), surface (groups, rows), surface-raised
+     (popover, sheet, dialog); label, label-secondary (L4), label-tertiary (disabled, scales). */
+  --background: #f6f5f0;
+  --foreground: #191c18;
+  --card: #ffffff;
+  --card-foreground: #191c18;
+  --popover: #ffffff;
+  --popover-foreground: #191c18;
+  --label-tertiary: #8f938a;
+  /* The accent: things that can be pressed and the current selection. */
+  --primary: #213c2e;
+  --primary-foreground: #f6f5f0;
+  --secondary: #ebeae3;
+  --secondary-foreground: #232821;
+  --muted: #efeee8;
+  --muted-foreground: #676c63;
+  --accent: #e8eee1;
+  --accent-foreground: #1d3528;
+  /* Semantic colours, only when a state departs from normal. */
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --success: #2e7048;
+  --success-soft: #e3efe4;
+  --warning: #97600f;
+  --warning-soft: #f7ecd6;
+  --info: #36678a;
+  --border: #e3e1d9;
+  --input: #d9d7ce;
+  --ring: #4b7a5c;
+  /* Text buttons, nav icons, action rows: ink, like the text (2026-12-08). Brand green stays on
+     filled primary buttons; an inline link in prose is told apart by its underline, not a colour. */
+  --link: #191c18;
+  --marker: #cdf04f;
+  /* Loading placeholders (DESIGN.md §6.1): a quiet fill that reads on the page and on a card. */
+  --placeholder: rgb(25 28 24 / 0.06);
+  --sidebar: #efeee7;
+  --sidebar-foreground: #2c3129;
+  --sidebar-accent: #e4e3db;
+  --sidebar-border: #e1dfd6;
+  /* §4.5 depth: soft for surfaces, float for overlays. */
+  --shadow-soft: 0 1px 2px rgb(25 28 24 / 0.05), 0 1px 1px rgb(25 28 24 / 0.03);
+  --shadow-float: 0 12px 32px -12px rgb(25 28 24 / 0.22), 0 2px 6px rgb(25 28 24 / 0.06);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-marker: var(--marker);
+  --color-placeholder: var(--placeholder);
+  --color-link: var(--link);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  /* DESIGN.md §4.1 names, for new code: bg-surface, text-label-secondary, text-danger… */
+  --color-surface: var(--card);
+  --color-surface-raised: var(--popover);
+  --color-label: var(--foreground);
+  --color-label-secondary: var(--muted-foreground);
+  --color-label-tertiary: var(--label-tertiary);
+  --color-danger: var(--destructive);
+  --color-info: var(--info);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-float: var(--shadow-float);
+  --ease-out: var(--ease-out);
+}
+
+/* A grouped list's card (iOS 26 Settings): inset from the page edge at every width, a large
+   continuous corner where the browser draws one, a plain radius elsewhere. No border. */
+@utility group-surface {
+  border-radius: 20px;
+  @supports (corner-shape: squircle) {
+    border-radius: 28px;
+    corner-shape: squircle;
+  }
+}
+
+/* Focus (DESIGN.md §10): drawn inside the element's own bounds, never outside it, so no
+   scroller, sheet or overflow can clip it. Keyboard focus only (:focus-visible); a mouse or a
+   tap shows nothing. Text fields use their own edge instead (Input, Textarea, Select). */
+@utility focus-inset {
+  &:focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+}
+/* The same on a container whose own control is visually hidden (a label around an sr-only
+   radio or checkbox). */
+@utility focus-inset-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+}
+/* A row inside a rounded group, which clips its overflow: while focused the row takes the
+   group's corner radius, so the line never runs into the clipped corners. */
+@utility focus-inset-row {
+  &:focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: -2px;
+    border-radius: 20px;
+  }
+}
+@utility focus-inset-row-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: -2px;
+    border-radius: 20px;
+  }
+}
+/* On a filled accent or danger control: a light line set in from the edge, which reads on
+   the fill. Combine with focus-inset. */
+@utility focus-on-fill {
+  --focus-color: var(--primary-foreground);
+  --focus-offset: -4px;
+}
+
+/* Horizontal tab/filter rails scroll by touch or wheel without a visible bar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* A sideways rail (filter tokens, a code line): it scrolls only sideways, never vertically, and
+   its end does not drag the page along (DESIGN.md §7). */
+@utility rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
