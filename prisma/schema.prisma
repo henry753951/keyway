@@ -1,0 +1,1708 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../apps/api/src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum InventoryProvider {
+  github
+}
+
+enum InventoryRunStatus {
+  queued
+  running
+  succeeded
+  failed
+}
+
+// Only successful Keyway-created grants can be removed. Retained after identity unlinking.
+model GithubGrant {
+  organization   String
+  providerUserId String
+  // Empty scope is organization membership; otherwise the exact Team slug.
+  scope          String
+  username       String
+  state          String
+  invitationId   Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@id([organization, providerUserId, scope])
+}
+
+// Provider observations are separate from identity and authorization records.
+model InventorySource {
+  provider      InventoryProvider @id
+  target        String
+  snapshot      Json?
+  observedAt    DateTime?
+  nextAttemptAt DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  runs          InventoryRun[]
+}
+
+model InventoryRun {
+  id          String             @id @default(uuid()) @db.Uuid
+  provider    InventoryProvider
+  source      InventorySource    @relation(fields: [provider], references: [provider])
+  target      String
+  status      InventoryRunStatus @default(queued)
+  attempts    Int                @default(0)
+  availableAt DateTime           @default(now())
+  leaseId     String?            @db.Uuid
+  leaseUntil  DateTime?
+  errorCode   String?
+  summary     String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([status, availableAt, leaseUntil])
+  @@index([provider, createdAt])
+  @@index([createdAt, id])
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum AuthMethod {
+  AUTOMATION_KEY
+  DEVICE
+  INVITE
+  EMAIL
+  PASSKEY
+  GITHUB
+  DISCORD
+}
+
+enum IdentityProvider {
+  GITHUB
+  DISCORD
+}
+
+enum OAuthPurpose {
+  LOGIN
+  LINK
+  /// Accepting an invite link: the identity is bound to the invited account.
+  INVITE
+  /// Re-verifying the signed-in session with its own linked account.
+  REAUTH
+}
+
+enum AppType {
+  BOOKMARK
+  OIDC
+  SAML
+  FORWARD_AUTH
+}
+
+model User {
+  kind UserKind @default(PERSON)
+  automationKeys AutomationKey[] @relation("AutomationKeyOwner")
+  automationChallenges AutomationChallenge[]
+  cliSessions CliSession[]
+  deviceApprovalSignIn Boolean @default(false)
+  signInRequests SignInRequest[]
+  onboarding OnboardingProgress?
+  appConsents ApplicationConsent[]
+  id                   String                   @id @default(uuid()) @db.Uuid
+  username             String                   @unique
+  email                String                   @unique
+  displayName          String
+  status               UserStatus               @default(PENDING)
+  /// When the account was first activated (an invite accepted, an email sign-in, or set up by
+  /// the host operator). PENDING accounts have none; an administrator can only activate after it.
+  activatedAt          DateTime?
+  /// When the person last proved they read mail at `email` (an email code, or a mailed invite
+  /// link). Cleared when the address changes. OIDC `email_verified` follows it.
+  emailVerifiedAt      DateTime?
+  mfaRecoveryRequired  Boolean                  @default(false)
+  nasTier              NasTier?
+  nasAccessUpdatedAt   DateTime?
+  /// Whether 我的應用 lists 最近使用 (people with few apps may turn it off).
+  showRecentApps       Boolean                  @default(true)
+  /// The phone tab bar's four entries before 更多 (route paths, see features/tab-bar), per
+  /// context. Empty: the default order.
+  workspaceTabs        String[]                 @default([])
+  consoleTabs          String[]                 @default([])
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  roles                UserRole[]
+  sessions             Session[]
+  passkeys             PasskeyCredential[]
+  passkeyChallenges    PasskeyChallenge[]
+  gatewayCodes         GatewayCode[]
+  identities           ExternalIdentity[]
+  totp                 TotpCredential?
+  recoveryCodes        RecoveryCode[]
+  mfaChallenges        MfaChallenge[]
+  appPreferences       ApplicationPreference[]
+  nasAccount           NasAccount?
+  gatewaySessions      GatewaySession[]
+  accessTokens         AccessToken[]            @relation("AccessTokenOwner")
+  appSubjectLinks      AppSubjectLink[]
+  createdAccessTokens  AccessToken[]            @relation("AccessTokenCreator")
+  apiTokens            ApiToken[]
+  personalPrefix PersonalPrefix?
+  ownedApplications    Application[]            @relation("ApplicationOwner")
+  notifications        Notification[]
+  notificationPrefs    NotificationPreference[]
+  notificationSettings NotificationSettings?
+  pushSubscriptions    PushSubscription[]
+  gatewayProbes        GatewayProbe[]
+  userInvites          UserInvite[]
+  emailChallenges      EmailChallenge[]
+  emailChanges         EmailChange[]
+  announcements        Announcement[]           @relation("AnnouncementAuthor")
+  announcementReads    AnnouncementRead[]
+  announcementAudience AnnouncementPerson[]
+}
+
+enum NasAccountStatus {
+  APPLYING
+  ACTIVE
+  DISABLED
+  ERROR
+}
+
+enum NasTier {
+  MEMBER
+  ADMIN
+}
+
+// An explicit binding to a newly provisioned local NAS account. Existing users are never adopted.
+model NasAccount {
+  userId        String            @id @db.Uuid
+  user          User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  username      String            @unique
+  nasUid        Int?
+  tier          NasTier           @default(MEMBER)
+  status        NasAccountStatus  @default(APPLYING)
+  version       Int               @default(1)
+  passwordSetAt DateTime?
+  errorCode     String?
+  /// Email last written to DSM; a different User.email is the only email change that needs DSM.
+  appliedEmail  String?
+  /// Fingerprint of the desired state (enabled, tier, username, email) of the last attempt.
+  /// A failed attempt backs off only while the desired state is unchanged.
+  attemptedKey  String?
+  attempts      Int               @default(0)
+  nextAttemptAt DateTime?
+  /// When DSM last matched the desired state; drift is re-checked after a few hours.
+  verifiedAt    DateTime?
+  /// One worker at a time talks to DSM for an account; an expired lease can be taken over.
+  leaseToken    String?           @db.Uuid
+  leaseUntil    DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  passwordVault NasPasswordVault?
+}
+
+enum NasTrustMode {
+  /// The DSM certificate itself, pinned by its SHA-256 fingerprint (a self-signed one works).
+  PINNED
+  /// A CA certificate that must have issued the DSM certificate.
+  CA
+}
+
+/// The DSM connection set from the admin web (one row, id 1). NAS_API_* env settings take
+/// precedence over it when set. The password is encrypted with a key derived from OIDC_STORAGE_KEY.
+model NasConnection {
+  id                 Int          @id @default(1)
+  origin             String       @db.VarChar(255)
+  username           String       @db.VarChar(64)
+  passwordCiphertext String
+  trustMode          NasTrustMode
+  /// SHA-256 fingerprint (uppercase, colon-separated) of certPem's certificate.
+  certSha256         String       @db.VarChar(95)
+  /// The pinned DSM certificate (PINNED) or the CA certificate (CA), PEM.
+  certPem            String
+  certSubject        String?
+  certIssuer         String?
+  certValidFrom      DateTime?
+  certValidTo        DateTime?
+  /// The certificate name checked in CA mode.
+  serverName         String?      @db.VarChar(253)
+  automaticSync      Boolean      @default(false)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+}
+
+/// The SMB password, encrypted in the owner's browser with a random data key (AES-256-GCM,
+/// AAD bound to the user). The server holds no key that can open it: the data key is only
+/// stored wrapped by keys derived from the owner's Passkey PRF output. Removed whenever the
+/// password changes or the NAS account is disabled.
+model NasPasswordVault {
+  userId     String            @id @db.Uuid
+  account    NasAccount        @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  ciphertext Bytes
+  iv         Bytes
+  createdAt  DateTime          @default(now())
+  wraps      NasPasswordWrap[]
+}
+
+/// The vault's data key wrapped for one Passkey; removing the Passkey removes its wrap.
+model NasPasswordWrap {
+  userId     String            @db.Uuid
+  vault      NasPasswordVault  @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  passkeyId  String            @db.Uuid
+  passkey    PasskeyCredential @relation(fields: [passkeyId], references: [id], onDelete: Cascade)
+  /// PRF input sent to the authenticator; not secret.
+  prfSalt    Bytes
+  wrappedKey Bytes
+  iv         Bytes
+  createdAt  DateTime          @default(now())
+
+  @@id([userId, passkeyId])
+  @@index([passkeyId])
+}
+
+model Role {
+  ownedApps Application[] @relation("ApplicationOwnerRole")
+  team           Boolean                    @default(false)
+  createdAt      DateTime                   @default(now())
+  id             String                     @id @default(uuid()) @db.Uuid
+  key            String                     @unique
+  label          String
+  users          UserRole[]
+  appRules       ApplicationRole[]
+  directoryRules ApplicationDirectoryRole[]
+  linkRules      ApplicationLinkRole[]
+  announcements  AnnouncementRole[]
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model Session {
+  cliSession CliSession?
+  acceptsSignInRequests Boolean @default(true)
+  approvedBy String? @db.VarChar(120)
+  streamSeenAt DateTime?
+  /// A verified Passkey or TOTP at verifiedAt. Legacy sessions must verify again.
+  strongVerified    Boolean            @default(false)
+  id                String             @id @default(uuid()) @db.Uuid
+  tokenHash         String             @unique
+  userId            String             @db.Uuid
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authMethod        AuthMethod
+  recoveryOnly      Boolean            @default(false)
+  /// Device identification shown in the sign-in list: raw User-Agent (truncated) and client IP.
+  userAgent         String?
+  ipAddress         String?
+  verifiedAt        DateTime           @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  gatewayCodes      GatewayCode[]
+  gatewaySessions   GatewaySession[]
+  pushSubscriptions PushSubscription[]
+
+  @@index([userId, expiresAt])
+}
+
+enum OnboardingOutcome {
+  COMPLETED
+  DISMISSED
+}
+
+// The first-sign-in guide: which revision the person finished or closed. A newer guide
+// revision (a higher version) shows again once.
+model OnboardingProgress {
+  userId    String            @id @db.Uuid
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version   Int
+  outcome   OnboardingOutcome
+  updatedAt DateTime          @updatedAt
+}
+
+model PasskeyCredential {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId     String            @unique
+  publicKey        Bytes
+  counter          Int
+  transports       String[]
+  deviceType       String
+  backedUp         Boolean
+  /// Owner-chosen label, e.g. "工作用 Windows"; display only.
+  nickname         String?           @db.VarChar(40)
+  /// Authenticator model reported at registration (self-asserted with "none" attestation);
+  /// display only, never an authorization input. Null for credentials registered before it
+  /// was recorded.
+  aaguid           String?           @db.Uuid
+  createdAt        DateTime          @default(now())
+  lastUsedAt       DateTime?
+  nasPasswordWraps NasPasswordWrap[]
+
+  @@index([userId])
+}
+
+/// A GitHub or Discord account linked by its owner; identified by the provider's stable ID only.
+model ExternalIdentity {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       IdentityProvider
+  providerUserId String
+  username       String
+  createdAt      DateTime         @default(now())
+  lastUsedAt     DateTime?
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+}
+
+/// One authorization round trip to GitHub/Discord: single use, short lived, PKCE bound.
+/// A LINK state is bound to the account and session that started it.
+model OAuthState {
+  id           String           @id @default(uuid()) @db.Uuid
+  stateHash    String           @unique
+  provider     IdentityProvider
+  purpose      OAuthPurpose
+  userId       String?          @db.Uuid
+  sessionId    String?          @db.Uuid
+  inviteId     String?          @db.Uuid
+  codeVerifier String
+  returnTo     String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  @@index([expiresAt])
+}
+
+/// An authenticator app (TOTP). The seed is AES-GCM encrypted; unconfirmed until a first code.
+model TotpCredential {
+  userId           String    @id @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  secretCiphertext String
+  confirmedAt      DateTime?
+  /// The last accepted 30-second step, so a code cannot be replayed.
+  lastUsedStep     Int?
+  createdAt        DateTime  @default(now())
+}
+
+/// Single-use recovery codes, stored as keyed hashes only.
+model RecoveryCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// A sign-in whose first factor succeeded and now waits for the authenticator or a recovery code.
+model MfaChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  tokenHash  String     @unique
+  userId     String     @db.Uuid
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method     AuthMethod
+  returnTo   String?
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// A one-time link that lets a person set up their first sign-in method. There is no email:
+/// the administrator copies the link and hands it over. Only the SHA-256 of the token is kept.
+/// Issuing a new link revokes the previous open one; accepting it activates the account.
+enum EmailCodePurpose {
+  SIGN_IN
+  REAUTH
+}
+
+/// A one-time email code (only when mail is configured). Cooldown, daily quota and attempts
+/// are counted per account and purpose.
+model EmailChallenge {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    EmailCodePurpose
+  /// The address the code was mailed to; it must still be the account's address to verify.
+  email      String
+  codeHash   String
+  attempts   Int              @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+}
+
+/// Self-service only. The initiating browser session must prove the new address.
+model EmailChange {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId  String    @db.Uuid
+  oldEmail   String
+  newEmail   String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+model UserInvite {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique @db.VarChar(64)
+  /// RECOVERY: issued for an active account whose sign-in methods an administrator reset.
+  purpose     String    @default("ACTIVATE") @db.VarChar(16)
+  createdById String?   @db.Uuid
+  /// The address the link was mailed to; accepting it then proves that mailbox.
+  mailedTo    String?
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+/// UNLOGGED (migration 20261208010000_ephemeral_tables): emptied by crash recovery, which only
+/// fails a ceremony in progress.
+model PasskeyChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String?   @db.Uuid
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge  String
+  purpose    String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@index([purpose, createdAt])
+  @@index([userId, purpose, createdAt])
+}
+
+model ApplicationConsent {
+  userId        String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applicationId String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  owner         String
+  scopes        String[]
+  createdAt     DateTime    @default(now())
+
+  @@id([userId, applicationId])
+  @@index([applicationId])
+}
+
+model Application {
+  consents ApplicationConsent[]
+  id                        String                     @id @default(uuid()) @db.Uuid
+  slug                      String                     @unique
+  name                      String
+  description               String                     @default("")
+  category                  String
+  type                      AppType
+  url                       String
+  oidcClientId              String?                    @unique
+  enabled                   Boolean                    @default(false)
+  /// Sign-in also needs an active NAS account, and the NAS username is the preferred_username.
+  requiresNasAccount        Boolean                    @default(false)
+  listed                    Boolean                    @default(true)
+  sortOrder                 Int                        @default(0)
+  /// Null means no maintenance notice; this is independent of enabled/SSO access.
+  maintenanceReason         String?                    @db.VarChar(500)
+  maintenanceAlternativeUrl String?                    @db.VarChar(2048)
+  iconId                    String?                    @unique @db.Uuid
+  icon                      ApplicationIconObject?     @relation(fields: [iconId], references: [id], onDelete: Restrict)
+  roles                     ApplicationRole[]
+  directoryRoles            ApplicationDirectoryRole[]
+  gatewayCodes              GatewayCode[]
+  preferences               ApplicationPreference[]
+  /// Extra addresses shown beside the main URL (LAN address, external mirror, …).
+  links                     ApplicationLink[]
+  /// Forward-auth only: any active, signed-in account may pass (no role rule needed).
+  anyAccount                Boolean                    @default(false)
+  /// Set when an app route owns this entry (its URL, access and listing follow the route).
+  appRoute                  AppRoute?                  @relation("RouteApplication")
+  /// Set when this OIDC/SAML app is the sign-in client of an app route; the pair is one entry.
+  ssoRoute                  AppRoute?                  @relation("RouteSso")
+  sso                       ApplicationSso?
+  /// Who manages the app besides administrators. Null means administrators only.
+  ownerId                   String?                    @db.Uuid
+  ownerRoleId String? @db.Uuid
+  ownerRole Role? @relation("ApplicationOwnerRole", fields: [ownerRoleId], references: [id], onDelete: SetNull)
+  owner                     User?                      @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+
+  @@index([ownerId])
+  @@index([ownerRoleId])
+}
+
+/// App-specific protocol settings; private material is encrypted outside the database.
+model ApplicationSso {
+  applicationId    String      @id @db.Uuid
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  settings         Json
+  secretCiphertext String?
+  signingCertPem   String?
+  entityId         String?
+  version          Int         @default(1)
+  revokedAt        DateTime?
+  updatedAt        DateTime    @updatedAt
+}
+
+/// Private objects are recorded before upload, so interrupted/replaced uploads can be cleaned up.
+model ApplicationIconObject {
+  link ApplicationLink?
+  presetIcon String? @db.VarChar(100)
+  presetColor String? @db.VarChar(7)
+  presetGlyphColor String? @db.VarChar(7)
+  id            String       @id @default(uuid()) @db.Uuid
+  applicationId String       @db.Uuid
+  application   Application?
+  expiresAt     DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([expiresAt])
+}
+
+model ApplicationRole {
+  applicationId String      @db.Uuid
+  roleId        String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, roleId])
+}
+
+/// Directory visibility only; ApplicationRole remains the SSO access boundary.
+model ApplicationDirectoryRole {
+  applicationId String      @db.Uuid
+  roleId        String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  role          Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, roleId])
+}
+
+/// Personal directory choices, retaining only the latest open time rather than a click history.
+/// One more address of an app in 我的應用. Visibility only: it never grants access to the target.
+model ApplicationLink {
+  iconId String? @unique @db.Uuid
+  icon ApplicationIconObject? @relation(fields: [iconId], references: [id], onDelete: Restrict)
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @db.Uuid
+  application   Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  label         String                @db.VarChar(40)
+  /// Normalized http(s) URL; plain HTTP only for LAN addresses.
+  url           String                @db.VarChar(2048)
+  /// Who sees the link; none means the same people who see the app.
+  roles         ApplicationLinkRole[]
+  position      Int
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([applicationId, position])
+}
+
+model ApplicationLinkRole {
+  linkId String          @db.Uuid
+  roleId String          @db.Uuid
+  link   ApplicationLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  role   Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, roleId])
+}
+
+model ApplicationPreference {
+  userId        String      @db.Uuid
+  applicationId String      @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  favorite      Boolean     @default(false)
+  lastOpenedAt  DateTime?
+
+  @@id([userId, applicationId])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  targetType String
+  targetId   String?
+  outcome    String
+  detail     Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model OidcArtifact {
+  kind       String
+  id         String
+  ciphertext Bytes
+  uid        String?
+  userCode   String?
+  grantId    String?
+  expiresAt  DateTime?
+  consumedAt DateTime?
+
+  @@id([kind, id])
+  @@index([kind, uid])
+  @@index([kind, userCode])
+  @@index([grantId])
+  @@index([expiresAt])
+}
+
+model SamlRequest {
+  requestId    String    @id
+  spSlug       String
+  requestHash  String
+  requestQuery String
+  relayState   String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+model GatewayCode {
+  codeHash       String                 @id
+  stateHash      String
+  /// A member's sign-in; null for an external person's (then the guest fields are set).
+  userId         String?                @db.Uuid
+  appId          String                 @db.Uuid
+  sessionId      String?                @db.Uuid
+  user           User?                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  personId       String?                @db.Uuid
+  person         ExternalPerson?        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  grantId        String?                @db.Uuid
+  grant          ExternalGrant?         @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  guestSessionId String?                @db.Uuid
+  guestSession   ExternalPortalSession? @relation(fields: [guestSessionId], references: [id], onDelete: Cascade)
+  app            Application            @relation(fields: [appId], references: [id], onDelete: Cascade)
+  session        Session?               @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  returnUrl      String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime               @default(now())
+
+  @@index([expiresAt])
+  @@index([sessionId])
+}
+
+enum ExternalNameMode {
+  OFF
+  OPTIONAL
+  REQUIRED
+}
+
+/// How external people sign in to one route (gateway access v2): sign-in page, durations, requests.
+model ExternalAccessPolicy {
+  routeId               String                 @id @db.Uuid
+  route                 AppRoute               @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// People who are not admitted may ask the route's owner (admins when it has none).
+  requestAccess         Boolean                @default(false)
+  /// The longest a guest may choose to stay signed in (at most the global 30 days).
+  maxSessionSeconds     Int                    @default(604800)
+  defaultSessionSeconds Int                    @default(86400)
+  nameMode              ExternalNameMode       @default(OPTIONAL)
+  welcomeText           String?                @db.VarChar(500)
+  contactEmail          String?                @db.VarChar(254)
+  /// Default expiry, in days, of invitations and approvals; null never.
+  defaultGrantDays      Int?
+  patterns              ExternalEmailPattern[]
+  updatedAt             DateTime               @updatedAt
+}
+
+enum PatternEffect {
+  ALLOW
+  DENY
+}
+
+/// `*@example.org`, `*@*.example.org` or one address; normalized (lower case, punycode domain).
+model ExternalEmailPattern {
+  id          String               @id @default(uuid()) @db.Uuid
+  routeId     String               @db.Uuid
+  policy      ExternalAccessPolicy @relation(fields: [routeId], references: [routeId], onDelete: Cascade)
+  effect      PatternEffect
+  pattern     String               @db.VarChar(254)
+  note        String?              @db.VarChar(120)
+  createdById String?              @db.Uuid
+  createdAt   DateTime             @default(now())
+
+  @@unique([routeId, effect, pattern])
+}
+
+/// Not an account: a verified email and an optional self-entered name. No password, no dashboard.
+model ExternalPerson {
+  id             String                  @id @default(uuid()) @db.Uuid
+  email          String                  @unique @db.VarChar(254)
+  displayName    String?                 @db.VarChar(80)
+  lastSeenAt     DateTime?
+  createdAt      DateTime                @default(now())
+  grants         ExternalGrant[]
+  sessions       ExternalSession[]
+  portalSessions ExternalPortalSession[]
+  requests       ExternalAccessRequest[]
+  gatewayCodes   GatewayCode[]
+}
+
+enum GrantSource {
+  LIST
+  PATTERN
+  REQUEST
+  INVITE
+}
+
+enum GrantStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// One email on one route's guest list. REVOKED rows are deliberate per-person deny tombstones.
+model ExternalGrant {
+  id           String            @id @default(uuid()) @db.Uuid
+  routeId      String            @db.Uuid
+  route        AppRoute          @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  email        String            @db.VarChar(254)
+  /// The per-app subject apps see (`external:…`): HMAC of route and email, never reused elsewhere.
+  subject      String            @db.VarChar(40)
+  personId     String?           @db.Uuid
+  person       ExternalPerson?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  source       GrantSource
+  status       GrantStatus       @default(ACTIVE)
+  expiresAt    DateTime?
+  note         String?           @db.VarChar(500)
+  createdById  String?           @db.Uuid
+  revokedById  String?           @db.Uuid
+  revokedAt    DateTime?
+  lastSignInAt DateTime?
+  createdAt    DateTime          @default(now())
+  sessions     ExternalSession[]
+  gatewayCodes GatewayCode[]
+
+  @@unique([routeId, email])
+  @@unique([routeId, subject])
+  @@index([expiresAt])
+  @@index([personId])
+}
+
+enum RequestStatus {
+  PENDING
+  DECLINED
+}
+
+/// A request to use one route; approval deletes it and adds a grant.
+model ExternalAccessRequest {
+  id          String         @id @default(uuid()) @db.Uuid
+  routeId     String         @db.Uuid
+  route       AppRoute       @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  personId    String         @db.Uuid
+  person      ExternalPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  message     String?        @db.VarChar(500)
+  status      RequestStatus  @default(PENDING)
+  /// PENDING: when it lapses (14 days); DECLINED: when the person may ask again (7 days).
+  expiresAt   DateTime
+  decidedById String?        @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@unique([routeId, personId])
+  @@index([expiresAt])
+}
+
+/// One 「寄送」: the code and link sent to an email; also the per-email and per-route quota.
+model ExternalSignInFlow {
+  id          String    @id @default(uuid()) @db.Uuid
+  routeId     String    @db.Uuid
+  route       AppRoute  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  email       String    @db.VarChar(254)
+  codeHash    String
+  linkHash    String    @unique
+  /// sha256 of the requesting browser's flow cookie: the link works only there.
+  browserHash String
+  /// The signed chooser flow (route, return URL, agent state): not a secret.
+  flow        String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([routeId, createdAt])
+  @@index([createdAt])
+}
+
+/// A guest's sign-in on the Keyway origin; never accepted for the dashboard, OIDC or SAML.
+model ExternalPortalSession {
+  id           String            @id @default(uuid()) @db.Uuid
+  tokenHash    String            @unique
+  personId     String            @db.Uuid
+  person       ExternalPerson    @relation(fields: [personId], references: [id], onDelete: Cascade)
+  /// False: 「只在這次」, a browser-session cookie with a 12-hour server limit.
+  persistent   Boolean
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  userAgent    String?           @db.VarChar(300)
+  createdAt    DateTime          @default(now())
+  appSessions  ExternalSession[]
+  gatewayCodes GatewayCode[]
+
+  @@index([personId])
+  @@index([expiresAt])
+}
+
+/// A guest's session on one app host, like GatewaySession for members.
+model ExternalSession {
+  id              String                @id @default(uuid()) @db.Uuid
+  tokenHash       String                @unique
+  personId        String                @db.Uuid
+  person          ExternalPerson        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  routeId         String                @db.Uuid
+  route           AppRoute              @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  grantId         String                @db.Uuid
+  grant           ExternalGrant         @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  portalSessionId String                @db.Uuid
+  portalSession   ExternalPortalSession @relation(fields: [portalSessionId], references: [id], onDelete: Cascade)
+  /// The earliest of the chosen stay, the route's maximum, the grant's and the Keyway session's.
+  expiresAt       DateTime
+  createdAt       DateTime              @default(now())
+
+  @@index([expiresAt])
+  @@index([routeId])
+  @@index([grantId])
+}
+
+/// Admin-approved private networks that app routes may forward to (any IP inside).
+model UpstreamNetwork {
+  id        String   @id @default(uuid()) @db.Uuid
+  /// Normalized network address and prefix, e.g. 10.20.0.0/16.
+  cidr      String   @unique
+  label     String   @db.VarChar(80)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum AppRouteIngress {
+  INTERNAL
+  WAN
+}
+
+/// A route's own requirement: open to anyone (sign-in optional) or sign-in required.
+enum AppRouteAccessMode {
+  PUBLIC
+  SIGN_IN
+}
+
+/// `<label>.<suffix>` served by the apps gateway and forwarded to one approved private IP.
+enum AppRouteLeaseKind {
+  TEMPORARY
+  SERVICE
+}
+
+/// Names under the shared suffix, the administrative suffix, or a member prefix.
+enum AppRouteZone {
+  LAB
+  INFRA
+  MEMBER
+}
+
+/// Retain the reservation when an account is removed. DNS is managed by the operator.
+model PersonalPrefix {
+  prefix    String   @id @db.VarChar(63)
+  userId    String?  @unique @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AppRoute {
+  leaseKind AppRouteLeaseKind?
+  leaseExpiresAt DateTime?
+  lastSeenAt DateTime?
+  leaseDevice String? @db.VarChar(120)
+
+  id               String             @id @default(uuid()) @db.Uuid
+  hostnameLabel String @db.VarChar(63)
+  zone AppRouteZone @default(LAB)
+  /// A MEMBER route keeps its prefix when the app changes hands.
+  namespace String @default("") @db.VarChar(63)
+  /// An exact host the route is served at instead of `<hostnameLabel>.<suffix>` (set by administrators).
+  customHost       String?            @unique @db.VarChar(253)
+  ingress          AppRouteIngress    @default(INTERNAL)
+  /// The IP upstream.
+  upstreamScheme   String             @db.VarChar(5)
+  /// An IP literal only (no names), so DNS cannot redirect the route elsewhere.
+  upstreamHost     String             @db.VarChar(45)
+  upstreamPort     Int
+  /// HTTPS upstreams with self-signed certificates; plaintext stays inside the lab network.
+  upstreamInsecure Boolean            @default(false)
+  enabled          Boolean            @default(true)
+  /// PUBLIC: anyone may open it; an audience below only decides who may sign in (optional).
+  accessMode       AppRouteAccessMode @default(SIGN_IN)
+  /// Keyway accounts may sign in; `memberRolesOnly` limits them to the app's roles. SIGN_IN
+  /// requires at least one audience (CHECK "AppRoute_sign_in_audience").
+  membersEnabled   Boolean            @default(true)
+  externalsEnabled Boolean            @default(false)
+  memberRolesOnly  Boolean            @default(true)
+  /// Client CIDRs allowed to connect; empty means anywhere.
+  sourceAllowlist  String[]
+  applicationId    String             @unique @db.Uuid
+  application      Application        @relation("RouteApplication", fields: [applicationId], references: [id], onDelete: Restrict)
+  /// The OIDC/SAML app the service behind the route signs people in with; shown as one entry.
+  ssoApplicationId String?            @unique @db.Uuid
+  ssoApplication   Application?       @relation("RouteSso", fields: [ssoApplicationId], references: [id], onDelete: SetNull)
+  /// Where access tokens are read: null for `Authorization: Bearer`, otherwise this header.
+  tokenHeader      String?            @db.VarChar(64)
+  rules            AppRouteRule[]
+  gatewaySessions  GatewaySession[]
+  externalPolicy ExternalAccessPolicy?
+  externalGrants ExternalGrant[]
+  externalRequests ExternalAccessRequest[]
+  externalSessions ExternalSession[]
+  externalFlows ExternalSignInFlow[]
+  accessTokens     AccessTokenRoute[]
+  revisions        AppRouteRevision[]
+  subjectLinks     AppSubjectLink[]
+  /// The newest AppRouteRevision; every saved change increments it.
+  revision         Int                @default(1)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  @@index([leaseExpiresAt])
+  @@unique([zone, namespace, hostnameLabel])
+}
+
+/// Where a route change came from.
+enum RouteChangeSource {
+  WEB
+  REVERT
+  SYSTEM
+  MIGRATION
+  /// A script with a personal API token.
+  API
+}
+
+/// One saved state of a route (its RouteSnapshot), for history, field merges and revert.
+model AppRouteRevision {
+  routeId   String            @db.Uuid
+  route     AppRoute          @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  revision  Int
+  /// RouteSnapshot v1: the route as its editor sees it (route fields, rules, app listing and roles).
+  data      Json
+  /// The snapshot fields this revision changed, e.g. ["upstream", "rules"].
+  changed   String[]
+  source    RouteChangeSource
+  /// Who saved it; null for leases, the system and the migration. Not a foreign key: kept after the account goes.
+  actorId   String?           @db.Uuid
+  createdAt DateTime          @default(now())
+
+  @@id([routeId, revision])
+  @@index([createdAt])
+}
+
+/// Every published apps-gateway configuration, signed; the gateway applies only newer versions.
+model GatewayConfigVersion {
+  version     Int      @id @default(autoincrement())
+  /// Canonical JSON exactly as signed.
+  body        String
+  signature   String
+  publishedBy String?  @db.Uuid
+  createdAt   DateTime @default(now())
+}
+
+/// What each apps-gateway agent last reported: heartbeats, plus acks on its state stream.
+model GatewayAgentReport {
+  agentId             String    @id @db.VarChar(64)
+  appliedVersion      Int?
+  /// The access-state generation the agent holds (acked on the stream).
+  accessGeneration    BigInt?
+  lastSeenAt          DateTime
+  lastError           String?   @db.VarChar(500)
+  certificateNotAfter DateTime?
+  /// Routes of the applied configuration this agent quarantined: [{routeId, code}].
+  routeErrors         Json      @default("[]")
+  /// The Keyway release the agent runs; null from agents before v0.1.85.
+  agentVersion        String?   @db.VarChar(40)
+  /// Access-state formats the agent reads; empty from agents that do not say.
+}
+
+enum AppRouteRuleMode {
+  PUBLIC
+  SSO
+  SSO_OR_TOKEN
+  TOKEN
+}
+
+/// A path under a route with its own access mode; the longest matching prefix wins.
+enum RuleAudience {
+  ANY
+  MEMBERS
+  EXTERNALS
+}
+
+model AppRouteRule {
+  audience RuleAudience @default(ANY)
+  id       String           @id @default(uuid()) @db.Uuid
+  routeId  String           @db.Uuid
+  route    AppRoute         @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// Normalized: starts with "/", no trailing "/"; matches the path itself and everything below.
+  prefix   String           @db.VarChar(200)
+  /// Empty means every method.
+  methods  String[]
+  mode     AppRouteRuleMode
+  position Int
+
+  @@unique([routeId, position])
+}
+
+/// A signed-in browser on one routed app. The cookie holds a random value; only its hash is kept.
+model GatewaySession {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routeId   String   @db.Uuid
+  route     AppRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// The Keyway sign-in it came from; revoking that sign-in ends this one too.
+  sessionId String   @db.Uuid
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+enum AccessTokenKind {
+  PERSONAL
+  SERVICE
+}
+
+/// A credential for tools calling routed apps without single sign-on. Shown once; only the hash is kept.
+model AccessToken {
+  id                 String             @id @default(uuid()) @db.Uuid
+  tokenHash          String             @unique
+  /// The first characters, so people can tell their tokens apart.
+  prefix             String             @db.VarChar(16)
+  name               String             @db.VarChar(80)
+  kind               AccessTokenKind
+  /// Personal tokens act as their owner and stop working when the owner loses access.
+  ownerId            String?            @db.Uuid
+  owner              User?              @relation("AccessTokenOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdById        String?            @db.Uuid
+  createdBy          User?              @relation("AccessTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  routes             AccessTokenRoute[]
+  /// Requests per minute; null is unlimited.
+  rateLimit          Int?
+  /// Null never expires.
+  expiresAt          DateTime?
+  revokedAt          DateTime?
+  lastUsedAt         DateTime?
+  useCount           BigInt             @default(0)
+  /// GATEWAY: accepted by the apps gateway; DIRECTORY: reads the app directory API of its one
+  /// route (SERVICE tokens only).
+  scopes             AccessTokenScope[] @default([GATEWAY])
+  /// Directory API requests per minute; null uses the default.
+  directoryRateLimit Int?
+  /// Rotation overlap: the previous secret keeps working until previousValidUntil.
+  previousHash       String?            @unique
+  previousValidUntil DateTime?
+  rotatedAt          DateTime?
+  createdAt          DateTime           @default(now())
+
+  @@index([ownerId])
+}
+
+enum AccessTokenScope {
+  GATEWAY
+  DIRECTORY
+}
+
+/// A personal API token: a script calls the Keyway API as its owner, limited to its scopes,
+/// never with administrator rights and never as a recent identity check. (Route access tokens,
+/// which pass the apps gateway, are AccessToken.)
+model ApiToken {
+  id                 String     @id @default(uuid()) @db.Uuid
+  userId             String     @db.Uuid
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String     @db.VarChar(80)
+  /// The first characters (kw_…), so people can tell their tokens apart.
+  prefix             String     @db.VarChar(16)
+  tokenHash          String     @unique
+  /// Rotation overlap: the previous secret keeps working until previousValidUntil.
+  previousHash       String?    @unique
+  previousValidUntil DateTime?
+  scopes             ApiScope[]
+  /// Always set: at most a year after creation.
+  expiresAt          DateTime
+  /// Written at most once a minute.
+  lastUsedAt         DateTime?
+  /// The limiter's source key (an IPv4 address or an IPv6 /64).
+  lastUsedFrom       String?    @db.VarChar(64)
+  rotatedAt          DateTime?
+  revokedAt          DateTime?
+  revokedById        String?    @db.Uuid
+  createdAt          DateTime   @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+enum ApiScope {
+  PROFILE_READ
+  APPS_READ
+  APPS_WRITE
+  GUESTS_WRITE
+  NOTIFICATIONS_READ
+  NOTIFICATIONS_WRITE
+  ANNOUNCEMENTS_READ
+  ANNOUNCEMENTS_WRITE
+}
+
+/// Someone an app has actually seen (a gateway sign-in): their last visit, and when they lost
+/// access, so the app directory still answers about them for 90 days.
+model AppSubjectLink {
+  routeId      String    @db.Uuid
+  route        AppRoute  @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  /// The user id.
+  subject      String    @db.VarChar(64)
+  userId       String?   @db.Uuid
+  user         User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime?
+  /// Set when a lookup finds they can no longer open the app; the row goes 90 days later.
+  lostAccessAt DateTime?
+
+  @@id([routeId, subject])
+  @@index([lostAccessAt])
+  @@index([userId])
+}
+
+model AccessTokenRoute {
+  tokenId String      @db.Uuid
+  token   AccessToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  routeId String      @db.Uuid
+  route   AppRoute    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@id([tokenId, routeId])
+}
+
+/// A reachability check of one upstream that a lab-services manager asked the gateways to run.
+/// Kept for 10 minutes; agents pick it up over their access-state long poll. UNLOGGED, with its
+/// results (migration 20261208010000_ephemeral_tables); `seq` stays a logged sequence, so it never
+/// goes back.
+model GatewayProbe {
+  id        String               @id @default(uuid()) @db.Uuid
+  /// Increases with every probe, so a waiting agent sees a new one without reading them all.
+  seq       BigInt               @unique @default(autoincrement())
+  userId    String               @db.Uuid
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheme    String               @db.VarChar(5)
+  /// An IP literal checked like a route upstream.
+  host      String               @db.VarChar(45)
+  port      Int
+  insecure  Boolean
+  path      String               @db.VarChar(256)
+  websocket Boolean
+  results   GatewayProbeResult[]
+  createdAt DateTime             @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// One gateway agent's answer to a probe: fixed codes only, never upstream bodies or errors.
+model GatewayProbeResult {
+  probeId    String       @db.Uuid
+  probe      GatewayProbe @relation(fields: [probeId], references: [id], onDelete: Cascade)
+  agentId    String       @db.VarChar(64)
+  tcp        String       @db.VarChar(12)
+  httpStatus Int?
+  tls        String?      @db.VarChar(8)
+  websocket  String?      @db.VarChar(12)
+  latencyMs  Int?
+  createdAt  DateTime     @default(now())
+
+  @@id([probeId, agentId])
+}
+
+/// Bumped by database triggers whenever anything the gateway's access state depends on changes.
+/// The triggers (function `gateway_auth_bump`, in the migrations) watch:
+///   User           UPDATE OF status, username, email, displayName, mfaRecoveryRequired; DELETE
+///   UserRole       every write
+///   Role           UPDATE OF key; DELETE
+///   Session        UPDATE OF revokedAt, expiresAt, recoveryOnly; DELETE
+///   Application    UPDATE OF anyAccount
+///   ApplicationRole every write
+///   AppRoute       INSERT; DELETE; UPDATE OF accessMode, membersEnabled, memberRolesOnly, externalsEnabled, applicationId
+///   GatewaySession every write
+///   AccessToken    INSERT; DELETE; UPDATE OF revokedAt, expiresAt, rateLimit, ownerId, tokenHash,
+///                  scopes, previousHash, previousValidUntil
+///   AccessTokenRoute, GatewayIdentityKey, ExternalSession  every write
+///   ExternalPerson UPDATE OF email, displayName; DELETE
+///   ExternalGrant UPDATE OF status, expiresAt, subject, email, routeId, personId; DELETE
+///   ExternalPortalSession UPDATE OF revokedAt, expiresAt; DELETE
+/// Reading a new column in `features/gateway/access-state.ts` needs a trigger for it too;
+/// `test/gateway-triggers.integration.ts` fails until there is one.
+model GatewayAuthState {
+  id           Int    @id @default(1)
+  generation   BigInt @default(0)
+  /// Rotated with the generation by the triggers whose rows each part of the access state reads,
+  /// so an unchanged mark means that part's rows are unchanged (cached between builds).
+  sessionsMark String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  guestsMark String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokensMark   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  usersMark    String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  routesMark   String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyMark      String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+}
+
+/// Keys the gateway agents sign `X-Keyway-Identity` with. Only the public JWK and the private
+/// key sealed for the agent token are stored; the newest unretired key is active.
+model GatewayIdentityKey {
+  kid       String    @id @db.VarChar(64)
+  publicJwk Json
+  sealed    String
+  /// Fingerprint of the agent token the key is sealed for; a changed token rotates the key.
+  sealedFor String    @db.VarChar(64)
+  createdAt DateTime  @default(now())
+  /// Superseded; still published until this time plus the grace period.
+  retiredAt DateTime?
+
+  @@index([retiredAt, createdAt])
+}
+
+enum NotificationChannel {
+  INBOX
+  PUSH
+}
+
+enum DeliveryChannel {
+  PUSH
+}
+
+enum DeliveryState {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+}
+
+/// One recipient's notification. The inbox reads this table; title
+/// and body are rendered from `data` by the topic registry, so no copy of the text is stored.
+model Notification {
+  id           String                    @id @default(uuid()) @db.Uuid
+  recipientId  String                    @db.Uuid
+  recipient    User                      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  topic        String                    @db.VarChar(80)
+  category     String                    @db.VarChar(40)
+  subjectType  String                    @db.VarChar(40)
+  subjectId    String                    @db.VarChar(128)
+  /// Who caused it; display only, no relation (the actor may be removed later).
+  actorId      String?                   @db.Uuid
+  /// The sign-ins (Session ids) whose device started it: their push subscriptions are
+  /// skipped, the page there already shows it. No relation; ended sessions simply match nothing.
+  originSessionIds String[] @default([]) @db.Uuid
+  data         Json                      @default("{}")
+  /// Dashboard-relative deep link.
+  url          String                    @db.VarChar(2000)
+  /// `${key}:${recipientId}`; a retried producer adds nothing.
+  dedupeKey    String                    @unique @db.VarChar(300)
+  createdAt    DateTime                  @default(now())
+  readAt       DateTime?
+  /// False for delivery-only notifications that must never be restored.
+  inbox        Boolean                   @default(true)
+  archivedAt   DateTime?
+  deliveries   NotificationDelivery[]
+  actionTokens NotificationActionToken[]
+
+  @@index([recipientId, createdAt, id])
+  @@index([recipientId, readAt])
+  @@index([createdAt])
+}
+
+/// One outside channel of a notification, claimed by the delivery job (lease + SKIP LOCKED).
+model NotificationDelivery {
+  id             String          @id @default(uuid()) @db.Uuid
+  notificationId String          @db.Uuid
+  notification   Notification    @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel        DeliveryChannel
+  state          DeliveryState   @default(PENDING)
+  attempts       Int             @default(0)
+  /// Next attempt, or the end of a lease while a job holds it.
+  nextAt         DateTime        @default(now())
+  sentAt         DateTime?
+  /// A stable code (e.g. gave_up, turned_off), never provider text or addresses.
+  errorCode      String?         @db.VarChar(40)
+
+  @@unique([notificationId, channel])
+  // Pending rows by due time: a partial index in the migrations
+  // (NotificationDelivery_pending_nextAt_idx), which Prisma cannot declare.
+}
+
+/// A saved switch of the category × channel matrix; no row means the category default.
+model NotificationPreference {
+  userId    String              @db.Uuid
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String              @db.VarChar(40)
+  channel   NotificationChannel
+  enabled   Boolean
+  updatedAt DateTime            @updatedAt
+
+  @@id([userId, category, channel])
+}
+
+/// Quiet hours (minutes after local midnight) delay push only.
+model NotificationSettings {
+  userId     String   @id @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quietStart Int?
+  quietEnd   Int?
+  timeZone   String   @default("Asia/Taipei") @db.VarChar(100)
+  updatedAt  DateTime @updatedAt
+}
+
+/// One browser or installed app that receives Web Push for its owner.
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint      String    @unique @db.VarChar(2000)
+  p256dh        String    @db.VarChar(200)
+  auth          String    @db.VarChar(100)
+  label         String    @db.VarChar(100)
+  /// The sign-in that registered (or last renewed) it, so a prompt can skip the requesting
+  /// session's own devices; null once that session is gone or for older subscriptions.
+  sessionId     String?   @db.Uuid
+  session       Session?  @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+  failures      Int       @default(0)
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+/// A one-time credential for a push action button; only the SHA-256 of the token is kept.
+model NotificationActionToken {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  tokenHash      String       @unique @db.VarChar(64)
+  actions        String[]
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([notificationId])
+  @@index([expiresAt])
+}
+
+/// A change the gateway configuration must include (app-routes/config-changes.ts). Committed with
+/// the change; the next compile stamps it with the version that contains it.
+/// Migration 20261208010000_gateway_coalesced_compile.
+model GatewayConfigChange {
+  id         BigInt    @id @default(autoincrement())
+  compiledAt DateTime?
+  version    Int?
+  createdAt  DateTime  @default(now())
+
+  @@index([compiledAt])
+}
+
+/// One fixed-window counter per rate limit and subject (see lib/rate-limit.ts). Shared by every
+/// API replica; rows past their window are reset on the next hit and removed by retention.
+/// UNLOGGED (migration 20261208010000_ephemeral_tables): a crash starts every window again.
+model RateLimitBucket {
+  /// `<limit name>:<subject>`, e.g. `email-start:203.0.113.0` or `nas-request:<user id>`.
+  key       String   @id @db.VarChar(200)
+  count     Int
+  windowEnd DateTime
+
+  @@index([windowEnd])
+}
+
+enum SignInBlockKind {
+  /// A visitor address (IPv4, or an IPv6 /64): never one on a trusted network.
+  IP
+  /// A typed email or username, whether or not an account has it.
+  ACCOUNT
+}
+
+/// Sign-in protection: an address or account that kept going past a limit waits a while
+/// (15 minutes, then 1 hour, then 24 hours). Expires by itself; administrators may clear it.
+model SignInBlock {
+  id          String          @id @default(uuid()) @db.Uuid
+  kind        SignInBlockKind
+  subject     String          @db.VarChar(320)
+  /// The limit it went past (a LIMITS name in lib/api-policy.ts).
+  reason      String          @db.VarChar(64)
+  /// 1, 2 or 3: how many blocks this subject had in the last 24 hours, this one included.
+  level       Int
+  /// Requests refused while it lasts.
+  hits        Int             @default(0)
+  firstSeenAt DateTime        @default(now())
+  lastSeenAt  DateTime        @default(now())
+  expiresAt   DateTime
+  clearedAt   DateTime?
+  clearedById String?         @db.Uuid
+
+  @@index([kind, subject, expiresAt])
+  @@index([expiresAt])
+}
+
+/// Networks whose addresses never get per-address sign-in limits or challenges (an office
+/// LAN, a campus, a VPN). Per-account limits still apply to people on them.
+model TrustedNetwork {
+  id          String   @id @default(uuid()) @db.Uuid
+  cidr        String   @unique @db.VarChar(64)
+  label       String   @db.VarChar(80)
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+}
+
+// 公告: any member posts to everyone, roles or people; see features/announcements.
+
+enum AnnouncementCategory {
+  UPDATE
+  FEATURE
+  NEW_APP
+  MAINTENANCE
+  REQUEST
+}
+
+model Announcement {
+  id               String                @id @default(uuid()) @db.Uuid
+  /// Null once the author's account is removed; the announcement stays.
+  authorId         String?               @db.Uuid
+  author           User?                 @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  title            String                @db.VarChar(120)
+  /// Markdown (a small subset), rendered without HTML by the dashboard.
+  body             String
+  category         AnnouncementCategory?
+  pinned           Boolean               @default(false)
+  maintenanceStart DateTime?
+  maintenanceEnd   DateTime?
+  /// Hidden from the list after this time; the page still opens from a link.
+  expiresAt        DateTime?
+  audienceAll      Boolean               @default(false)
+  /// Whether the poster asked for Web Push (each recipient's switch still applies).
+  push             Boolean               @default(true)
+  /// How many people were notified when it was posted.
+  recipientCount   Int                   @default(0)
+  createdAt        DateTime              @default(now())
+  editedAt         DateTime?
+  roles            AnnouncementRole[]
+  people           AnnouncementPerson[]
+  reads            AnnouncementRead[]
+
+  @@index([createdAt, id])
+  @@index([authorId, createdAt])
+}
+
+model AnnouncementRole {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  roleId         String       @db.Uuid
+  role           Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, roleId])
+  @@index([roleId])
+}
+
+model AnnouncementPerson {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
+
+model AnnouncementRead {
+  announcementId String       @db.Uuid
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
+
+enum SystemAlertStatus {
+  FIRING
+  RESOLVED
+}
+
+/// The last state Keyway saw of each Alertmanager alert (by fingerprint), so a retried or
+/// repeated webhook notifies once per firing.
+model SystemAlert {
+  fingerprint String            @id @db.VarChar(64)
+  status      SystemAlertStatus
+  startsAt    DateTime
+  endsAt      DateTime?
+  alertname   String            @db.VarChar(120)
+  /// Alertmanager's group (sha of groupKey, 32 hex): 管理總覽 lists firing alerts per group.
+  groupId     String            @db.VarChar(32)
+  severity    String            @db.VarChar(16)
+  title       String            @db.VarChar(200)
+  summary     String            @default("") @db.VarChar(600)
+  updatedAt   DateTime          @updatedAt
+
+  @@index([status, updatedAt])
+}
+
+enum SignInRequestState {
+  PENDING
+  APPROVED
+  DENIED
+  /// The approver tapped a number that was not the one on the new device: ended.
+  MISMATCH
+  EXPIRED
+  /// Replaced by a newer request, or the requester switched to the email code.
+  CANCELLED
+}
+
+/// A sign-in waiting for approval on another of the account's devices (用其他裝置核准登入).
+/// Every identity gets one, so the requester cannot tell accounts apart: for an unknown
+/// identity, or an account without eligible devices, `userId` is null or `reach` is "none"
+/// and the request only ever expires. Bound to the requesting browser by `nonceHash`.
+model SignInRequest {
+  id                String             @id @default(uuid()) @db.Uuid
+  userId            String?            @db.Uuid
+  user              User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the nonce in the requester's cookie.
+  nonceHash         String             @db.VarChar(64)
+  /// 10–99, shown on the new device; the approver must tap it among `choices`.
+  number            Int
+  choices           Int[]
+  userAgent         String?            @db.VarChar(400)
+  ipAddress         String?            @db.VarChar(64)
+  /// "push", "in_app" or "none" (nobody is asked; the email code was sent instead).
+  reach             String             @db.VarChar(10)
+  /// The push subscriptions that were asked, so only they get the closing push.
+  pushedTo          String[]           @db.Uuid
+  state             SignInRequestState @default(PENDING)
+  askedAt           DateTime?
+  expiresAt         DateTime
+  decidedAt         DateTime?
+  approverSessionId String?            @db.Uuid
+  /// The approved request became a session (single use).
+  consumedAt        DateTime?
+  createdAt         DateTime           @default(now())
+
+  @@index([userId, state, expiresAt])
+  @@index([createdAt])
+}
+
+model CliSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  sessionId   String    @unique @db.Uuid
+  session     Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId      String    @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantId     String?   @unique
+  deviceLabel String?   @db.VarChar(120)
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+
+  @@index([userId])
+}
+
+enum UserKind {
+  PERSON
+  AUTOMATION
+}
+
+/// The Ed25519 key an automation test account signs in with. At most one live key per account:
+/// a replacement or the account's revocation sets revokedAt. Only the public key is stored.
+model AutomationKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  user        User      @relation("AutomationKeyOwner", fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256:<hex of the raw 32-byte public key>.
+  keyId       String    @unique
+  publicKey   Bytes
+  label       String
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+/// A one-use sign-in challenge for an automation key (60 seconds). Unknown names get no row.
+model AutomationChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyId      String
+  challenge  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@index([userId, createdAt])
+}
+
+model ProxyRouteDraft {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String
+  hostnameLabel  String
+  suffix         String
+  upstreamKey    String
+  upstreamOrigin String
+  revision       Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([hostnameLabel, suffix])
+  @@index([updatedAt])
+}
+
+/// Non-secret references for administrator follow-up after local account removal.
+/// The user no longer exists. Reviewing a record never calls an external system.
+model UserDeletionFollowUp {
+  userId String @id @db.Uuid
+  username String
+  deletedAt DateTime @default(now())
+  nasUsername String?
+  nasUid Int?
+  nasDisabled Boolean @default(false)
+  identities Json
+  reviewedAt DateTime?
+  reviewedById String? @db.Uuid
+
+  @@index([reviewedAt,deletedAt])
+}

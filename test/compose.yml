@@ -1,0 +1,43 @@
+# Throwaway services for the integration and end-to-end tests (docs/LOCAL-DEVELOPMENT.md).
+#   scripts/test-integration.sh and scripts/test-e2e.sh start and use them; you rarely need this file.
+# Docker picks free loopback ports, so these never collide with the dev database (compose.dev.yml)
+# or another checkout (KEYWAY_TEST_PROJECT names a separate set). PostgreSQL keeps data in memory.
+name: keyway-test
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: keyway
+      POSTGRES_PASSWORD: integration-only-password
+      POSTGRES_DB: postgres
+    # Durability is pointless for a throwaway database; parallel test files need connections.
+    command:
+      - postgres
+      - -c
+      - max_connections=500
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    ports:
+      - "127.0.0.1::5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keyway -d postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  s3:
+    tmpfs:
+      - /data:mode=1777
+    image: rustfs/rustfs:1.0.0
+    environment:
+      RUSTFS_ACCESS_KEY: keyway-test
+      RUSTFS_SECRET_KEY: integration-only-password
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports:
+      - "127.0.0.1::9000"

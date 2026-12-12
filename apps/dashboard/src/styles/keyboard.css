@@ -1,0 +1,13 @@
+/* Sheets and dialogs ride on the software keyboard (lib/keyboard-viewport.ts keeps
+   --dialog-viewport-top|height|bottom on <html>). They ease with the iOS keyboard's own
+   timing, UIKit's 0.25 s curve 7, so the sheet and keyboard move as one; reduced motion
+   repositions at once. */
+:root {
+  --keyboard-duration: 250ms;
+  --keyboard-ease: cubic-bezier(0.38, 0.7, 0.125, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --keyboard-duration: 0s;
+  }
+}

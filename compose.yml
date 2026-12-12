@@ -1,0 +1,180 @@
+# Keyway on one host: PostgreSQL, the API (with OIDC and SAML), the dashboard, Traefik and the
+# gateway agent that protects your apps. See README.md for the first run.
+#   node scripts/generate-env.mjs --host … --apps … --email … --dns … > .env
+#   docker compose up -d --build
+name: keyway
+
+x-api-image: &api-image
+  image: keyway-api:local
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging:
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: keyway
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env with scripts/generate-env.mjs}
+      POSTGRES_DB: keyway
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keyway -d keyway"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Applies database migrations, then exits; the API starts after it succeeds.
+  migrate:
+    <<: *api-image
+    build: { context: ., target: api }
+    restart: "no"
+    command: ["bun", "run", "db:deploy"]
+    environment:
+      DATABASE_URL: postgresql://keyway:${POSTGRES_PASSWORD}@postgres:5432/keyway
+    networks: [data]
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *api-image
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://keyway:${POSTGRES_PASSWORD}@postgres:5432/keyway
+      HOST: 0.0.0.0
+      TRUST_PROXY: "true"
+      TRUSTED_PROXY_IPS: ${KEYWAY_TRAEFIK_IP:-172.29.80.250}
+      # Routes may never point into Keyway's own network.
+      GATEWAY_BLOCKED_CIDRS: ${KEYWAY_SUBNET:-172.29.80.0/24}${GATEWAY_BLOCKED_CIDRS:+,${GATEWAY_BLOCKED_CIDRS}}
+    networks: [keyway, data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  dashboard:
+    image: keyway-dashboard:local
+    build:
+      context: .
+      target: dashboard
+      args:
+        VITE_KEYWAY_SOURCE_URL: ${VITE_KEYWAY_SOURCE_URL:-https://github.com/henry753951/keyway}
+    restart: unless-stopped
+    networks: [keyway]
+    security_opt: [no-new-privileges:true]
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+  traefik:
+    image: traefik:v3.7.13
+    restart: unless-stopped
+    # Keyway's own routes are copied in beside the file the gateway agent writes: once before
+    # Traefik starts, then again whenever deploy/traefik/keyway.yaml changes (checked every 2 s,
+    # replaced with a rename), so edits apply without a restart.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        copy_routes() {
+          cmp -s /keyway/keyway.yaml /etc/traefik/dynamic/keyway.yaml && return
+          cp /keyway/keyway.yaml /etc/traefik/dynamic/.keyway.yaml.tmp &&
+            mv -f /etc/traefik/dynamic/.keyway.yaml.tmp /etc/traefik/dynamic/keyway.yaml
+        }
+        copy_routes || exit 1
+        (while sleep 2; do copy_routes 2>/dev/null; done) &
+        exec traefik "$$@"
+      - traefik
+    command:
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL in .env}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=${ACME_DNS_PROVIDER:?Set ACME_DNS_PROVIDER in .env}
+      - --log.level=INFO
+    # Only what Traefik needs: the host for keyway.yaml and the DNS provider's credentials.
+    environment:
+      KEYWAY_HOST: ${KEYWAY_HOST:?Set KEYWAY_HOST in .env}
+    env_file:
+      - path: acme.env
+        required: false
+    ports:
+      - "${KEYWAY_HTTP_PORT:-80}:80"
+      - "${KEYWAY_HTTPS_PORT:-443}:443"
+    volumes:
+      # The directory, not the file: editors that save by replacing the file still show through.
+      - ./deploy/traefik:/keyway:ro
+      - gateway-dynamic:/etc/traefik/dynamic
+      - acme:/acme
+    networks:
+      keyway:
+        ipv4_address: ${KEYWAY_TRAEFIK_IP:-172.29.80.250}
+
+  gateway-agent:
+    <<: *api-image
+    command: ["bun", "run", "start:gateway-agent"]
+    environment:
+      KEYWAY_INTERNAL_URL: http://api:3001
+      KEYWAY_PUBLIC_ORIGIN: https://${KEYWAY_HOST:?Set KEYWAY_HOST in .env}
+      GATEWAY_AGENT_TOKEN: ${GATEWAY_AGENT_TOKEN:?Set GATEWAY_AGENT_TOKEN in .env}
+      GATEWAY_CONFIG_PUBLIC_KEY: ${GATEWAY_CONFIG_PUBLIC_KEY:?Set GATEWAY_CONFIG_PUBLIC_KEY in .env}
+      GATEWAY_AGENT_ID: compose
+      GATEWAY_DYNAMIC_FILE: /etc/traefik/dynamic/apps.yaml
+      GATEWAY_STATE_DIR: /var/lib/gateway-agent
+      GATEWAY_MAINTENANCE_BIND: 0.0.0.0
+      GATEWAY_MAINTENANCE_URL: http://gateway-agent:8081
+      GATEWAY_AUTH_URL: http://gateway-agent:8082
+      GATEWAY_TLS_PROBE: ${KEYWAY_TRAEFIK_IP:-172.29.80.250}:443
+      GATEWAY_CERT_RESOLVER: letsencrypt
+      GATEWAY_WAN_ENABLED: ${GATEWAY_WAN_ENABLED:-false}
+      GATEWAY_BLOCKED_CIDRS: ${KEYWAY_SUBNET:-172.29.80.0/24}${GATEWAY_BLOCKED_CIDRS:+,${GATEWAY_BLOCKED_CIDRS}}
+    volumes:
+      - gateway-dynamic:/etc/traefik/dynamic
+      - gateway-state:/var/lib/gateway-agent
+    networks: [keyway]
+    healthcheck: { disable: true }
+    depends_on: [api]
+
+  # GitHub organization sync (optional): docker compose --profile github-sync up -d
+  inventory:
+    <<: *api-image
+    profiles: [github-sync]
+    command: ["bun", "run", "start:inventory"]
+    environment:
+      DATABASE_URL: postgresql://keyway:${POSTGRES_PASSWORD}@postgres:5432/keyway
+      SYNC_GITHUB_ORG:
+      SYNC_GITHUB_APP_ID:
+      SYNC_GITHUB_INSTALLATION_ID:
+      SYNC_GITHUB_PRIVATE_KEY_PEM:
+      SYNC_GITHUB_MEMBERSHIP_ENABLED:
+      SYNC_GITHUB_ADMIN_TEAM:
+      SYNC_INTERVAL_MINUTES:
+    networks: [data, inventory-egress]
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+networks:
+  inventory-egress: {}
+  keyway:
+    ipam:
+      config:
+        - subnet: ${KEYWAY_SUBNET:-172.29.80.0/24}
+          # Other containers take addresses from the lower half; Traefik keeps its fixed one.
+          ip_range: ${KEYWAY_DYNAMIC_RANGE:-172.29.80.0/25}
+  # PostgreSQL is reachable only from Keyway's own processes.
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  acme:
+  gateway-dynamic:
+  gateway-state:

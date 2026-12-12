@@ -1,0 +1,21 @@
+# Local development database only (the API and dashboard run from source; docs/LOCAL-DEVELOPMENT.md).
+#   docker compose -f compose.dev.yml --env-file .env.local up -d
+name: keyway-dev
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: keyway
+      POSTGRES_PASSWORD: ${KEYWAY_DEV_DB_PASSWORD:?Set KEYWAY_DEV_DB_PASSWORD in .env.local}
+      POSTGRES_DB: keyway
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - keyway-dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keyway -d keyway"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  keyway-dev-postgres:

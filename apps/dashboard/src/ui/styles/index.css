@@ -1,0 +1,11 @@
+/* @/ui styles. In the app's stylesheet, after Tailwind:
+     @import "tailwindcss";
+     @import "tw-animate-css";
+     @import "@/ui/styles.css";
+   `@source` lets Tailwind see the classes the components use. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./keyboard.css";
+@import "./dialog.css";
+
+@source "../";

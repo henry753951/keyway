@@ -1,0 +1,198 @@
+@import "./sheet-center.css";
+/* Dialog surface shared by confirmations and re-verification.
+   Desktop: a centred card that settles in (opacity, slight scale, blur).
+   Phones: a full-width bottom sheet with safe-area padding that slides up.
+   In the components layer so call-site utilities (max-width, overflow) still win. */
+@layer components {
+  /* Every surface reads the visible screen from <html> (lib/keyboard-viewport). One that keeps
+     still while a software keyboard is up (`avoidKeyboard={false}`) reads the whole screen
+     instead; its content can still pad by the keyboard's height (`--keyboard-inset`), so the
+     focused field scrolls above the keyboard inside the surface's own scroll area. */
+  :root {
+    --keyboard-inset: var(--dialog-viewport-bottom, 0px);
+  }
+  [data-keyboard-avoid="off"] {
+    --dialog-viewport-top: 0px;
+    --dialog-viewport-height: 100dvh;
+    --dialog-viewport-bottom: 0px;
+  }
+
+  .dialog-overlay {
+    background: rgb(20 24 18 / 0.42);
+  }
+  .dialog-overlay[data-state="open"] {
+    animation: dialog-fade-in 200ms ease-out;
+  }
+  .dialog-overlay[data-state="closed"] {
+    animation: dialog-fade-out 160ms ease-in forwards;
+  }
+
+  .dialog-surface {
+    position: fixed;
+    z-index: 50;
+    /* Centred in the visible screen: above a software keyboard, if one is up. */
+    top: calc(var(--dialog-viewport-top, 0px) + var(--dialog-viewport-height, 100dvh) / 2);
+    left: 50%;
+    display: grid;
+    /* One column that may shrink below its content's min-content width, so a long address
+       or code row never widens the card past the viewport (no horizontal scrollbar). */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    width: calc(100% - 2rem);
+    max-width: 27rem;
+    max-height: calc(var(--dialog-viewport-height, 100dvh) - 2rem);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Only very short viewports scroll; the gutter is not reserved otherwise. */
+    scrollbar-width: thin;
+    translate: -50% -50%;
+    border-radius: 1.25rem;
+    background: var(--background);
+    padding: 1.5rem;
+    box-shadow:
+      0 1px 2px rgb(20 24 18 / 0.06),
+      0 24px 64px -24px rgb(20 24 18 / 0.38);
+    outline: none;
+    /* Moves with the keyboard, on its curve (keyboard.css). */
+    transition-property: top, bottom, max-height, padding-bottom;
+    transition-duration: var(--keyboard-duration, 0s);
+    transition-timing-function: var(--keyboard-ease, ease);
+    /* Chinese breaks between phrases (at punctuation and spaces), not inside a word such as
+       空白鍵; a phrase longer than the line still wraps. Lines keep the full width. */
+    line-break: strict;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .dialog-surface[data-state="open"] {
+    animation: dialog-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .dialog-surface[data-state="closed"] {
+    animation: dialog-out 140ms ease-in forwards;
+  }
+
+  @media (max-width: 639.98px) {
+    .dialog-surface {
+      top: auto;
+      right: 0;
+      /* Rides on top of the keyboard and its accessory bar. */
+      bottom: var(--dialog-viewport-bottom, 0px);
+      left: 0;
+      width: 100%;
+      max-width: none;
+      max-height: calc(
+        var(--dialog-viewport-height, 100dvh) - max(1.5rem, env(safe-area-inset-top))
+      );
+      translate: none;
+      border-radius: 1.5rem 1.5rem 0 0;
+      /* The home indicator's inset, unless the keyboard already covers it. */
+      padding: 1.5rem 1.25rem
+        calc(1rem + max(0px, env(safe-area-inset-bottom) - var(--dialog-viewport-bottom, 0px)));
+      box-shadow: 0 -16px 48px -24px rgb(20 24 18 / 0.32);
+    }
+    .dialog-surface[data-state="open"] {
+      animation: sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .dialog-surface[data-state="closed"] {
+      animation: sheet-out 200ms ease-in forwards;
+    }
+  }
+
+  /* A task of several steps in one dialog (FlowDialog): one size for every step, so moving
+     between them never resizes the card; a header, a scrolling body and a footer. On phones it
+     is a full-height sheet. */
+  .dialog-surface.flow-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    max-width: 44rem;
+    height: min(48rem, calc(var(--dialog-viewport-height, 100dvh) - 2rem));
+  }
+  @media (max-width: 639.98px) {
+    .dialog-surface.flow-dialog {
+      height: calc(var(--dialog-viewport-height, 100dvh) - max(0.75rem, env(safe-area-inset-top)));
+      max-height: none;
+      padding: 0;
+    }
+  }
+
+  /* The human check blurs what is behind it: the page waits for this one answer. */
+  .dialog-overlay:has(+ .dialog-centered) {
+    backdrop-filter: blur(6px);
+  }
+
+  /* A short question that stays a centred card on phones too (the human check). */
+  @media (max-width: 639.98px) {
+    .dialog-surface.dialog-centered {
+      top: 50%;
+      right: auto;
+      bottom: auto;
+      left: 50%;
+      width: calc(100% - 2rem);
+      max-width: 22rem;
+      max-height: calc(100dvh - 2rem);
+      translate: -50% -50%;
+      border-radius: 1.25rem;
+      padding: 1.5rem;
+      box-shadow:
+        0 1px 2px rgb(20 24 18 / 0.06),
+        0 24px 64px -24px rgb(20 24 18 / 0.38);
+    }
+    .dialog-surface.dialog-centered[data-state="open"] {
+      animation: dialog-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+    .dialog-surface.dialog-centered[data-state="closed"] {
+      animation: dialog-out 140ms ease-in forwards;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dialog-surface[data-state="open"],
+    .dialog-surface.dialog-centered[data-state="open"],
+    .dialog-overlay[data-state="open"] {
+      animation: dialog-fade-in 120ms ease-out;
+    }
+    .dialog-surface[data-state="closed"],
+    .dialog-surface.dialog-centered[data-state="closed"],
+    .dialog-overlay[data-state="closed"] {
+      animation: dialog-fade-out 100ms ease-in forwards;
+    }
+  }
+}
+
+@keyframes dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    filter: blur(6px);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+    filter: blur(3px);
+  }
+}
+@keyframes sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes sheet-out {
+  to {
+    translate: 0 100%;
+  }
+}

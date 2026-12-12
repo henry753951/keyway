@@ -1,0 +1,155 @@
+/* Native feel (DESIGN.md §8), once for the whole signed-in app. Pages add nothing but
+   `data-selectable` where reading content needs it. */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* The canvas behind the shell (overscroll, the gap while iOS resizes the viewport). */
+    background: var(--background);
+  }
+  /* The document itself never rubber-bands: the shell's one scroll area does, with its own
+     bounce (`overscroll-behavior-y: contain` keeps iOS's rubber band inside it, `none` would
+     kill it). Installed, the app never pinch-zooms (data-installed). */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  html[data-installed] {
+    touch-action: pan-x pan-y;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-synthesis: none;
+    min-width: 320px;
+  }
+  ::selection {
+    background: var(--marker);
+    color: var(--foreground);
+  }
+  /* Focus is drawn inside the element (DESIGN.md §10), never around it: nothing that clips
+     overflow (a sheet, a scroller, a rounded group) can cut it off. Components set their own;
+     this is the fallback. A text field shows the caret and a thin edge, no ring. */
+  :focus-visible {
+    outline: 2px solid var(--focus-color, var(--ring));
+    outline-offset: var(--focus-offset, -2px);
+  }
+  :is(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="image"]
+    ),
+    textarea,
+    select,
+    [contenteditable]:not([contenteditable="false"])
+  ):focus-visible {
+    outline-width: 1px;
+    outline-offset: -1px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  /* Selection (DESIGN.md §8): chrome and controls are not selectable, like an app's; data and
+     content are. Not selectable: bars, tabs, buttons, switches, segmented controls, captions
+     and field labels, row titles, icons, toasts. Selectable: fields, code and monospaced values,
+     articles, paragraphs (descriptions, subtitles, error text), table cells, and anything
+     marked data-selectable (row values and second lines, page meta lines). No grey tap flash:
+     pressed states come from :active instead. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(
+    input,
+    textarea,
+    [contenteditable]:not([contenteditable="false"]),
+    pre,
+    code,
+    kbd,
+    samp,
+    .font-mono,
+    article,
+    p,
+    td,
+    dd,
+    [role="alert"],
+    [data-selectable]
+  ) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* Controls and bars stay chrome even when they hold a paragraph. */
+  :is(button, [role="button"], [role="tab"], [role="switch"], nav, [data-sonner-toast])
+    :is(p, td, dd, .font-mono) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Touch screens: holding a link or button never opens the link preview or callout (the
+     app has its own long presses). Mice keep the context menu, middle and ⌘/Ctrl-click. */
+  @media (hover: none) and (pointer: coarse) {
+    :is(a, button, [role="button"]) {
+      -webkit-touch-callout: none;
+    }
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Entrances that play from server HTML (no JavaScript needed, so a server-rendered page is
+   never sent transparent): rows rising in, a focus screen arriving, content replacing its
+   placeholder. `--hsl-delay` staggers. The reduced-motion rule below makes them instant. */
+@keyframes hsl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes hsl-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hsl-focus-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@layer components {
+  .hsl-rise {
+    animation: hsl-rise 240ms var(--ease-out) backwards;
+    animation-delay: var(--hsl-delay, 0ms);
+  }
+  .hsl-fade {
+    animation: hsl-fade 180ms ease-out backwards;
+    animation-delay: var(--hsl-delay, 0ms);
+  }
+  .hsl-focus-in {
+    animation: hsl-focus-in 260ms var(--ease-out) backwards;
+    transform-origin: 50% 40%;
+  }
+}
+
+/* Every motion has a still form: states still change, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

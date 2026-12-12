@@ -1,0 +1,1 @@
+ALTER TABLE "Session" ADD COLUMN "strongVerified" BOOLEAN NOT NULL DEFAULT false;
