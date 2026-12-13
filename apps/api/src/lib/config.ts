@@ -362,6 +362,17 @@ const nasSchema = z
       .default("kw_"),
     /** Where members open DSM; shown in the app list and on their NAS account page. */
     NAS_DSM_URL: z.url().optional(),
+    /** The SMB address in mount instructions. Never used for DSM requests or TLS. */
+    NAS_SMB_HOST: z
+      .hostname()
+      .max(253)
+      .refine(
+        // Reject malformed addresses and alternative IPv4 spellings such as 127.1 or 0x7f000001.
+        (host) =>
+          !host.endsWith(".") && parseUrl(`https://${host}`)?.hostname === host.toLowerCase(),
+        "Use a bare hostname or a dotted-decimal IPv4 address",
+      )
+      .optional(),
     NAS_API_ORIGIN: z
       .url()
       .refine((value) => {

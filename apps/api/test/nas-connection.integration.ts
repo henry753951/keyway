@@ -290,6 +290,14 @@ try {
     1,
   );
 
+  // Without an override the personal share follows the configured DSM host, without its port.
+  const memberLinks = async (app: typeof api) => {
+    const response = await call(app, "GET", "/api/v1/me/nas", memberToken);
+    assert.equal(response.status, 200);
+    return (await response.json()) as { smbPath: string | null; dsmUrl: string | null };
+  };
+  assert.equal((await memberLinks(api)).smbPath, "\\\\127.0.0.1\\home");
+
   // Test and automatic sync.
   assert.equal(
     (await call(api, "POST", "/api/v1/admin/nas/connection/test", adminToken)).status,
@@ -307,12 +315,17 @@ try {
     config: readConfig({
       ...base,
       NAS_API_ORIGIN: dsmOrigin,
+      NAS_DSM_URL: "https://browser.example.test/",
+      NAS_SMB_HOST: "files.example.test",
       NAS_API_USERNAME: "keyway_api",
       NAS_API_PASSWORD: connectorPassword.padEnd(32, "x"),
       NAS_API_CA_PEM: cert.toString(),
     }),
     oauthProviders: new Map(),
   });
+  const links = await memberLinks(envApi);
+  assert.equal(links.smbPath, "\\\\files.example.test\\home");
+  assert.equal(links.dsmUrl, "https://browser.example.test/");
   const envView = await call(envApi, "GET", "/api/v1/admin/nas/connection", adminToken);
   assert.equal(((await envView.json()) as { source: string }).source, "env");
   await expectError(

@@ -22,7 +22,9 @@ const raw = (value: string) => Buffer.from(value, "base64url");
 /** The Dsm links members and admins see; they follow the connection in effect. */
 const linksFor = (nas: NasConfig) => ({
   dsmUrl: nas.NAS_DSM_URL ?? null,
-  smbPath: nas.NAS_API_ORIGIN ? `\\\\${new URL(nas.NAS_API_ORIGIN).hostname}\\home` : null,
+  smbPath: nas.NAS_API_ORIGIN
+    ? `\\\\${nas.NAS_SMB_HOST ?? new URL(nas.NAS_API_ORIGIN).hostname}\\home`
+    : null,
 });
 
 export function registerNasRoutes(context: RouteContext): void {
