@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { nasMarker } from "../src/features/nas/accounts.ts";
+import { linkedFingerprint } from "../src/features/nas/linked.ts";
 import { reconcileNasUser } from "../src/features/nas/sync.ts";
 import { REVEALS_PER_HOUR } from "../src/features/nas/vault.ts";
 import { readConfig } from "../src/lib/config.ts";
@@ -21,7 +22,7 @@ databaseUrl.search = "";
 const db = createDb(databaseUrl.href);
 assert.equal(await db.user.count(), 0, "NAS vault check needs an empty isolated user database");
 
-// An in-process loopback DSM that knows one account and accepts password changes.
+// An in-process loopback DSM with provisioned and explicitly linked accounts.
 const directory = mkdtempSync(join(tmpdir(), "keyway-nas-vault-test-"));
 let tlsKey: Buffer;
 let cert: Buffer;
@@ -54,24 +55,44 @@ try {
 }
 const remoteUsers = new Map<
   string,
-  { name: string; uid: number; description: string; expired: string }
+  { name: string; uid: number; description: string; expired: string; email?: string }
 >();
 const groups = new Map([
   ["keyway_members", new Set<string>()],
   ["administrators", new Set<string>()],
 ]);
 let passwordsSet = 0;
+let afterPolicy: (() => void) | undefined;
+// Never store the test password here. Record write targets and field names only.
+const writes: {
+  api: string | null;
+  method: string | null;
+  name: string | null;
+  fields: string[];
+}[] = [];
 const dsm = createServer({ key: tlsKey, cert }, async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
   const form = new URLSearchParams(body);
   const api = form.get("api");
   const method = form.get("method");
+  if (
+    api !== "SYNO.API.Auth" &&
+    method !== "get" &&
+    method !== "list" &&
+    method !== "evaluate" &&
+    method !== "check"
+  )
+    writes.push({ api, method, name: form.get("name"), fields: [...form.keys()].sort() });
   const reply = (data: unknown = {}) => res.end(JSON.stringify({ success: true, data }));
   const fail = (code: number) => res.end(JSON.stringify({ success: false, error: { code } }));
   if (api === "SYNO.API.Auth") return reply(method === "login" ? { sid: "fake" } : {});
   if (api === "SYNO.Core.User.PasswordMeter") return reply({ score: 4, entropy: 120 });
-  if (api === "SYNO.Core.User.PasswordPolicy") return reply();
+  if (api === "SYNO.Core.User.PasswordPolicy") {
+    afterPolicy?.();
+    afterPolicy = undefined;
+    return reply();
+  }
   if (api === "SYNO.Core.User") {
     const remote = remoteUsers.get(form.get("name") ?? "");
     if (!remote) return fail(3106);
@@ -161,7 +182,7 @@ function assertion(key: { id: string; privateKey: KeyObject; counter: number }, 
 
 const suffix = randomUUID().slice(0, 8);
 const ids: string[] = [];
-async function member(label: string) {
+async function member(label: string, linked = false) {
   const user = await db.user.create({
     data: {
       username: `${label}-${suffix}`,
@@ -174,15 +195,20 @@ async function member(label: string) {
     },
   });
   ids.push(user.id);
-  const username = `kw_${label}_${randomUUID().slice(0, 8)}`;
+  const username = linked ? `archive.${label}` : `kw_${label}_${randomUUID().slice(0, 8)}`;
   const uid = 9000 + ids.length;
-  remoteUsers.set(username, {
+  const remote = {
     name: username,
     uid,
-    description: nasMarker(config, user.id),
+    description: linked ? `Original directory record ${uid}` : nasMarker(config, user.id),
     expired: "normal",
-  });
-  groups.get("keyway_members")!.add(username);
+    ...(linked ? { email: user.email } : {}),
+  };
+  remoteUsers.set(username, remote);
+  if (linked) {
+    groups.set("archive-readers", new Set([username]));
+    groups.get("administrators")!.add(username);
+  } else groups.get("keyway_members")!.add(username);
   await db.nasAccount.create({
     data: {
       userId: user.id,
@@ -190,7 +216,8 @@ async function member(label: string) {
       nasUid: uid,
       tier: "MEMBER",
       status: "ACTIVE",
-      passwordSetAt: new Date(),
+      passwordSetAt: linked ? null : new Date(),
+      linkedFingerprint: linked ? linkedFingerprint(config, user.id, remote) : null,
     },
   });
   const token = sessionToken();
@@ -213,7 +240,7 @@ async function member(label: string) {
       },
       body: JSON.stringify(body),
     });
-  return { user, call };
+  return { user, call, remote };
 }
 async function addPasskey(userId: string, key: Key) {
   return db.passkeyCredential.create({
@@ -241,6 +268,106 @@ async function expectError(response: Response, status: number, error: string) {
   // A 429 also says when to retry (the API guard's one shape).
   if (status === 429) assert.ok(Number(body.retryAfter) >= 1);
   assert.equal(body.error, error);
+}
+
+async function checkLinkedAccount() {
+  const linked = await member("linked", true);
+  const userId = linked.user.id;
+  const key = authenticator();
+  const passkey = await addPasskey(userId, key);
+  const account = () => db.nasAccount.findUniqueOrThrow({ where: { userId } });
+  const initial = await account();
+  const identity = structuredClone(linked.remote);
+  const memberships = structuredClone(groups);
+  const before = writes.length;
+  const password = "Tr5!nQ2@sW8#yB7%kD3+";
+  const strength = await linked.call("/me/nas/password-strength", { password });
+  assert.equal(strength.status, 200);
+  assert.deepEqual(await strength.json(), { score: 4, entropy: 120, acceptable: true });
+  const options = await linked.call("/me/nas/password/vault/options");
+  assert.equal(options.status, 200);
+  const challenge = (await options.json()) as {
+    challengeId: string;
+    options: { challenge: string };
+  };
+  const changed = await linked.call(
+    "/me/nas/password",
+    {
+      version: initial.version,
+      password,
+      vault: {
+        challengeId: challenge.challengeId,
+        credential: assertion(key, challenge.options.challenge),
+        sealed: sealed(8),
+      },
+    },
+    "PUT",
+  );
+  assert.equal(changed.status, 200);
+  const updated = await account();
+  assert.equal(updated.nasUid, identity.uid);
+  assert.equal(updated.username, identity.name);
+  assert.equal(updated.linkedFingerprint, linkedFingerprint(config, userId, identity));
+  assert.equal(updated.version, initial.version + 1);
+  assert.ok(updated.passwordSetAt);
+  assert.deepEqual(writes.slice(before), [
+    {
+      api: "SYNO.Core.User",
+      method: "set",
+      name: identity.name,
+      fields: ["api", "method", "name", "password", "version"],
+    },
+  ]);
+  assert.deepEqual(linked.remote, identity);
+  assert.deepEqual(groups, memberships);
+
+  const wrap = await db.nasPasswordWrap.findFirstOrThrow({ where: { userId } });
+  assert.equal(wrap.passkeyId, passkey.id);
+  const revealOptions = await linked.call("/me/nas/password/reveal/options");
+  assert.equal(revealOptions.status, 200);
+  const issued = (await revealOptions.json()) as {
+    challengeId: string;
+    options: { challenge: string };
+    salts: { credentialId: string; prfSalt: string }[];
+  };
+  assert.deepEqual(issued.salts, [{ credentialId: key.id, prfSalt: sealed(8).prfSalt }]);
+  const copy = await linked.call("/me/nas/password/reveal", {
+    challengeId: issued.challengeId,
+    credential: assertion(key, issued.options.challenge),
+  });
+  assert.equal(copy.status, 200);
+  assert.equal(copy.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await copy.json(), sealed(8));
+
+  // A matching name alone never authorizes a password write, even for the verified owner.
+  for (const { drift, duringPolicy } of [
+    { drift: { uid: identity.uid + 100 }, duringPolicy: false },
+    { drift: { description: "Different directory record" }, duringPolicy: false },
+    // DSM writes by name. A replacement during the policy check must also be rejected.
+    { drift: { uid: identity.uid + 200 }, duringPolicy: true },
+  ]) {
+    Object.assign(linked.remote, identity);
+    if (duringPolicy) afterPolicy = () => Object.assign(linked.remote, drift);
+    else Object.assign(linked.remote, drift);
+    await expectError(
+      await linked.call(
+        "/me/nas/password",
+        {
+          version: updated.version,
+          password: "Fg9!bT6#sW8@dK7%rP5+",
+        },
+        "PUT",
+      ),
+      503,
+      "nas_account_not_owned",
+    );
+    assert.equal(writes.length, before + 1);
+    assert.deepEqual(groups, memberships);
+    assert.deepEqual(linked.remote, { ...identity, ...drift });
+    assert.equal((await account()).version, updated.version);
+    assert.deepEqual(await db.nasPasswordWrap.findFirstOrThrow({ where: { userId } }), wrap);
+  }
+  Object.assign(linked.remote, identity);
 }
 
 try {
@@ -516,6 +643,10 @@ try {
   await expectError(await owner.call("/me/nas/password/reveal/options"), 404, "not_found");
   process.stdout.write(
     "NAS vault cleared on Keyway password change, wrapping Passkey removal and NAS disable.\n",
+  );
+  await checkLinkedAccount();
+  process.stdout.write(
+    "Linked NAS password: verified UID, original permissions, Passkey vault and drift rejection passed.\n",
   );
 } finally {
   try {

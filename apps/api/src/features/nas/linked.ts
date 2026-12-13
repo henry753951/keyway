@@ -21,7 +21,21 @@ export function linkedFingerprint(
     .digest("hex");
 }
 
-// Imported users never enter the creation, recovery, rename, group or password paths.
+export async function readLinkedIdentity(config: NasConfig, sid: DsmSession, account: NasAccount) {
+  const name = account.username;
+  const remote = await dsmUser(config, sid, name);
+  if (
+    remote.name !== name ||
+    remote.uid !== account.nasUid ||
+    !remote.description.trim() ||
+    name.toLowerCase() === config.NAS_API_USERNAME?.toLowerCase() ||
+    linkedFingerprint(config, account.userId, remote) !== account.linkedFingerprint
+  )
+    throw new NasError("nas_account_not_owned");
+  return remote;
+}
+
+// Automatic reconciliation can only update email or expire the original identity.
 export async function reconcileLinked(
   config: NasConfig,
   sid: DsmSession,
@@ -30,19 +44,7 @@ export async function reconcileLinked(
   email: string,
 ) {
   const name = account.username;
-  async function read() {
-    const remote = await dsmUser(config, sid, name);
-    if (
-      remote.name !== name ||
-      remote.uid !== account.nasUid ||
-      !remote.description.trim() ||
-      name.toLowerCase() === config.NAS_API_USERNAME?.toLowerCase() ||
-      linkedFingerprint(config, account.userId, remote) !== account.linkedFingerprint
-    )
-      throw new NasError("nas_account_not_owned");
-    return remote;
-  }
-  const original = await read();
+  const original = await readLinkedIdentity(config, sid, account);
   if (enabled && original.expired !== "normal") throw new NasError("nas_linked_disabled");
   if (enabled && original.email === undefined) throw new NasError("nas_invalid_response");
   if (enabled ? original.email === email : original.expired === "now") return;
@@ -53,7 +55,7 @@ export async function reconcileLinked(
     enabled ? { name, email, notify_by_email: false } : { name, expired: "now" },
     sid,
   );
-  const verified = await read();
+  const verified = await readLinkedIdentity(config, sid, account);
   if (
     enabled ? verified.expired !== "normal" || verified.email !== email : verified.expired !== "now"
   )

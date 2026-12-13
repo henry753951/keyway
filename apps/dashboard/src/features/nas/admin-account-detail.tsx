@@ -48,8 +48,8 @@ export function NasAccountDetail({
       <InsetGroup
         caption="帳號"
         footnote={
-          !item.linked && !item.passwordSetAt && item.status === "ACTIVE"
-            ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
+          !item.passwordSetAt && item.status === "ACTIVE"
+            ? "本人可在「NAS 帳號」設定 SMB 密碼。"
             : undefined
         }
       >
@@ -58,14 +58,8 @@ export function NasAccountDetail({
         <Row
           icon={KeyRound}
           label="密碼"
-          value={
-            item.passwordSetAt
-              ? `${formatShortDate(item.passwordSetAt)} 設定`
-              : item.linked
-                ? "由 DSM 管理"
-                : "尚未設定"
-          }
-          tone={item.linked || item.passwordSetAt ? "default" : "muted"}
+          value={item.passwordSetAt ? `${formatShortDate(item.passwordSetAt)} 設定` : "尚未設定"}
+          tone={item.passwordSetAt ? "default" : "muted"}
         />
         <Row
           icon={UserRound}
