@@ -19,7 +19,6 @@ const config = readConfig({
   SYNC_GITHUB_ORG: "example-org",
   SYNC_GITHUB_APP_ID: "1",
   SYNC_GITHUB_INSTALLATION_ID: "2",
-  SYNC_GITHUB_PRIVATE_KEY_PEM: "fixture-only-not-used",
 });
 const signal = new AbortController().signal;
 const snapshot = (login: string): InventorySnapshot => ({

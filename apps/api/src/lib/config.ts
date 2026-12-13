@@ -432,11 +432,7 @@ const turnstileSchema = z
     ),
   );
 
-const githubAppKeys = [
-  "SYNC_GITHUB_APP_ID",
-  "SYNC_GITHUB_INSTALLATION_ID",
-  "SYNC_GITHUB_PRIVATE_KEY_PEM",
-] as const;
+const githubAppKeys = ["SYNC_GITHUB_APP_ID", "SYNC_GITHUB_INSTALLATION_ID"] as const;
 
 /** GitHub organization sync through a GitHub App, independent of GitHub sign-in. */
 const githubSyncSchema = z
@@ -447,7 +443,6 @@ const githubSyncSchema = z
       .optional(),
     SYNC_GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
     SYNC_GITHUB_INSTALLATION_ID: z.string().regex(/^\d+$/).optional(),
-    SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
     SYNC_GITHUB_MEMBERSHIP_ENABLED: flag("false"),
     SYNC_GITHUB_ADMIN_TEAM: z
       .string()
@@ -602,7 +597,17 @@ type Flat<T> = { [K in keyof T]: T[K] };
 
 export type Config = Flat<z.infer<typeof envSchema>>;
 
-const inventorySchema = z.object({ DATABASE_URL: databaseUrl }).and(githubSyncSchema);
+// Only the inventory worker signs installation tokens. The API needs the target and identifiers
+// to schedule jobs and display their status, even when the private key is mounted separately.
+const inventorySchema = z
+  .object({
+    DATABASE_URL: databaseUrl,
+    SYNC_GITHUB_PRIVATE_KEY_PEM: z.string().min(1).optional(),
+  })
+  .and(githubSyncSchema)
+  .superRefine(
+    setTogether("the GitHub sync worker", [...githubAppKeys, "SYNC_GITHUB_PRIVATE_KEY_PEM"]),
+  );
 export type InventoryConfig = Flat<z.infer<typeof inventorySchema>>;
 
 /** Thrown at startup: every setting that needs fixing, one per line, each naming its variable. */

@@ -94,7 +94,6 @@ try {
       SYNC_GITHUB_MEMBERSHIP_ENABLED: "true",
       SYNC_GITHUB_APP_ID: "1",
       SYNC_GITHUB_INSTALLATION_ID: "2",
-      SYNC_GITHUB_PRIVATE_KEY_PEM: "placeholder-never-used",
     }),
   });
   const withInvites = await syncing.request("/api/v1/me/onboarding", { headers });
