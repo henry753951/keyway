@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { safeReturnTo } from "../src/lib/return-to";
+import { dashboardContinuation, safeReturnTo } from "../src/lib/return-to";
 
 const issuer = "https://login.example.org";
 
@@ -108,4 +108,38 @@ test("device approval returns only to the configured issuer and a fixed device l
   ])
     expect(safeReturnTo(raw, issuer)).toBeNull();
   expect(safeReturnTo(device, "", undefined, "https://login.example.org")).toBeNull();
+});
+
+test("portable dashboard resumes a same-origin login without build-time issuer settings", () => {
+  const origin = "https://portal.example.org";
+  const login = (target: string) => ({
+    origin,
+    search: "?" + new URLSearchParams({ returnTo: target }),
+  });
+  const interaction = origin + "/interaction/AB12_cd-3";
+  expect(dashboardContinuation(login(interaction))).toBe(interaction);
+  expect(dashboardContinuation(login(interaction), "", "")).toBe(interaction);
+  expect(dashboardContinuation(login("/interaction/AB12_cd-3"))).toBe(interaction);
+  expect(dashboardContinuation(login("/device?user_code=A"))).toBe(origin + "/device?user_code=A");
+  expect(dashboardContinuation(login("/sso/demo?SAMLRequest=a&SigAlg=b&Signature=c"))).toBe(
+    origin + "/sso/demo?SAMLRequest=a&SigAlg=b&Signature=c",
+  );
+  expect(dashboardContinuation({ origin, search: "" })).toBeNull();
+  expect(
+    dashboardContinuation({ origin, search: login(interaction).search + "&returnTo=/device" }),
+  ).toBeNull();
+  for (const bad of [
+    issuer + "/interaction/abc",
+    "//elsewhere.example.org/interaction/abc",
+    "/admin",
+    interaction + "?next=/admin",
+    interaction + "#fragment",
+    "/interaction/abc%2Fevil",
+  ]) {
+    expect(dashboardContinuation(login(bad))).toBeNull();
+  }
+  expect(dashboardContinuation(login(interaction), issuer)).toBeNull();
+  expect(dashboardContinuation(login(issuer + "/interaction/abc"), issuer)).toBe(
+    issuer + "/interaction/abc",
+  );
 });

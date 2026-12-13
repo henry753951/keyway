@@ -34,7 +34,7 @@ const TourHost = lazy(() =>
 );
 import { useNotificationWorker } from "@/features/notifications/notification-bell";
 import { errorMessage } from "@/lib/errors";
-import { safeReturnTo } from "@/lib/return-to";
+import { dashboardContinuation } from "@/lib/return-to";
 import { hasNewRelease } from "@/lib/chunk-recovery";
 import { queryClient, SESSION_EXPIRED } from "@/lib/query-client";
 import { AppShell } from "./components/app-shell";
@@ -107,11 +107,10 @@ let pendingOAuthNotice = oauthResult;
 
 /** A continuation URL for the app that sent the visitor here, if it is one we trust. */
 function continuation(): string | null {
-  return safeReturnTo(
-    new URLSearchParams(window.location.search).get("returnTo"),
-    import.meta.env.VITE_OIDC_ISSUER_ORIGIN || "",
-    import.meta.env.VITE_SAML_ISSUER_ORIGIN || "",
-    window.location.origin,
+  return dashboardContinuation(
+    window.location,
+    import.meta.env.VITE_OIDC_ISSUER_ORIGIN,
+    import.meta.env.VITE_SAML_ISSUER_ORIGIN,
   );
 }
 
