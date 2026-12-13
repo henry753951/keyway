@@ -76,7 +76,7 @@ export const Pane = forwardRef<HTMLElement, PaneProps>(function Pane(
       {...rest}
     >
       {bar !== undefined && <div className={paneBar}>{bar}</div>}
-      {subBar !== undefined && <div className={paneBar}>{subBar}</div>}
+      {subBar !== undefined && <div className={cn(paneBar, "border-b-0")}>{subBar}</div>}
       <PaneBody bodyRef={bodyRef} name={rest["aria-label"]}>
         {children}
       </PaneBody>

@@ -27,6 +27,9 @@ import { Sheet as LegacySheet } from ${source("components/ui/sheet.tsx")};
 import { Sheet } from ${source("ui/sheet.tsx")};
 import { FlowDialog } from ${source("ui/flow-dialog.tsx")};
 import { MotionFeatures } from ${source("ui/lib/motion.tsx")};
+import { QueryClient, QueryClientProvider } from ${JSON.stringify(Bun.resolveSync("@tanstack/react-query", import.meta.dirname))};
+import { AnnouncementsPage } from ${source("features/announcements/announcements-page.tsx")};
+import { TooltipProvider } from ${source("ui/tooltip.tsx")};
 const style=document.createElement("style");
 style.textContent=${JSON.stringify(css)};
 document.head.append(style);
@@ -56,6 +59,22 @@ try {
  if(!dialog()?.textContent.includes("Choose an option") || !getComputedStyle(dialog()).animationName.includes("out"))throw Error("Dialog vanished before exit");
  await wait(370);
  if(dialog())throw Error("Orphaned dialog");
+ // The shared Pane owns the title separator and search inset. A page toolbar here
+ // would add a sticky backdrop, a second hairline and extra space below search.
+ window.fetch=async()=>Response.json({items:[],unread:0});
+ flushSync(()=>root.render(<MotionFeatures><QueryClientProvider client={new QueryClient()}>
+   <TooltipProvider><AnnouncementsPage me={{roles:["member"]}} navigate={()=>{}} /></TooltipProvider>
+ </QueryClientProvider></MotionFeatures>));
+ const toolbar=document.querySelector("[data-list-toolbar]");
+ if(!toolbar) throw Error("Missing announcement toolbar");
+ if(innerWidth>=1024){
+   const pane=document.querySelector('section[aria-label="公告"]');
+   const [title,search]=pane.children;
+   if(title.offsetHeight!==search.offsetHeight || toolbar.parentElement!==search || getComputedStyle(toolbar).position==="sticky")
+     throw Error("Nested or oversized pane bars");
+   if(getComputedStyle(search).borderBottomWidth!=="0px" || title.querySelector(".border-b"))
+     throw Error("Extra pane divider");
+ } else if(getComputedStyle(toolbar).position!=="sticky") throw Error("Missing mobile sticky search");
  document.body.dataset.result="PASS";
 } catch(e){document.body.dataset.result=String(e)}
 `,
