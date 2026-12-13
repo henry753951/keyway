@@ -429,17 +429,41 @@ export function createOidcProvider(config: Config, db: Db): Provider {
           user.nasTier !== nasAccount.tier)
       )
         return undefined;
+      const allowIdTokenEmail =
+        user.emailVerifiedAt !== null &&
+        app.ownerId === null &&
+        app.ownerRoleId === null &&
+        !app.requiresNasAccount &&
+        config.OIDC_ID_TOKEN_EMAIL_JSON?.some(
+          (entry) => entry.applicationId === app.id && entry.clientId === clientId,
+        ) &&
+        ctx.oidc.client?.scope?.split(" ").includes("email");
       return {
         accountId: user.id,
-        claims: async () => ({
-          sub: user.id,
-          email: user.email,
-          email_verified: Boolean(user.emailVerifiedAt),
-          name: user.displayName,
-          preferred_username: mapped?.username ?? nasAccount?.username ?? user.username,
-          ...mapped,
-          roles: appRoles,
-        }),
+        claims: async (use, scope, mask, rejected) => {
+          // oidc-provider uses this per-issuance mask after filtering the ordinary
+          // openid claims. Never broaden the global scope or another client's token.
+          if (
+            allowIdTokenEmail &&
+            use === "id_token" &&
+            scope.split(" ").includes("email") &&
+            ctx.oidc.entities.Grant?.getOIDCScopeFiltered(["email"]) === "email" &&
+            !rejected.includes("email") &&
+            !rejected.includes("email_verified")
+          ) {
+            mask.email ??= null;
+            mask.email_verified ??= null;
+          }
+          return {
+            sub: user.id,
+            email: user.email,
+            email_verified: Boolean(user.emailVerifiedAt),
+            name: user.displayName,
+            preferred_username: mapped?.username ?? nasAccount?.username ?? user.username,
+            ...mapped,
+            roles: appRoles,
+          };
+        },
       };
     },
     interactions: { policy, url: (_ctx, interaction) => `/interaction/${interaction.uid}` },

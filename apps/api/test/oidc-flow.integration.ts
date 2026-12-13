@@ -36,6 +36,7 @@ const config = readConfig({
   OIDC_CLIENTS_JSON: JSON.stringify([
     {
       client_id: "flow-client",
+      scope: "openid email profile roles offline_access",
       redirect_uris: [redirect],
       post_logout_redirect_uris: ["http://127.0.0.1:5173/"],
       token_endpoint_auth_method: "client_secret_basic",
@@ -221,6 +222,8 @@ try {
     algorithms: ["ES256"],
   });
   assert.equal(verified.payload.sub, user.id);
+  assert.equal("email" in verified.payload, false);
+  assert.equal("email_verified" in verified.payload, false);
   const profile = await request(metadata.userinfo_endpoint ?? "", {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
@@ -682,6 +685,17 @@ try {
   assert.equal("groups" in info, false);
   assert.equal("username" in verified.payload, false);
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  // An old client ID and a different application must not combine across bindings.
+  config.OIDC_ID_TOKEN_EMAIL_JSON = [
+    { applicationId: app.id, clientId: "other-client" },
+    { applicationId: memberApp.id, clientId: "flow-client" },
+  ];
+  ({ server, transportOrigin } = await startServer());
+  const stale = await scopedToken();
+  assert.equal("email" in stale, false);
+  assert.equal("email_verified" in stale, false);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  config.OIDC_ID_TOKEN_EMAIL_JSON = [{ applicationId: app.id, clientId: "flow-client" }];
   config.OIDC_ACCOUNT_MAPPINGS_JSON = [
     {
       clientId: "flow-client",
@@ -699,6 +713,29 @@ try {
     },
   ];
   ({ server, transportOrigin } = await startServer());
+  async function scopedToken() {
+    authorize.searchParams.set("state", randomBytes(12).toString("hex"));
+    authorize.searchParams.set("scope", "openid profile email roles");
+    const response = await exchangeCode(await authorizationCode(authorize.href));
+    assert.equal(response.status, 200);
+    const { id_token } = (await response.json()) as { id_token: string };
+    return (
+      await jwtVerify(id_token, await importJWK(publicJwk, "ES256"), {
+        issuer,
+        audience: "flow-client",
+      })
+    ).payload;
+  }
+  const withEmail = await scopedToken();
+  assert.equal(withEmail.email, "updated-flow@example.test");
+  assert.equal(withEmail.email_verified, true);
+  assert.equal("roles" in withEmail, false);
+  assert.equal("name" in withEmail, false);
+  await db.user.update({ where: { id: user.id }, data: { emailVerifiedAt: null } });
+  const unverified = await scopedToken();
+  assert.equal("email" in unverified, false);
+  assert.equal("email_verified" in unverified, false);
+  await db.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   authorize.searchParams.set("state", "mapped-identity");
   authorize.searchParams.set("scope", "openid profile");
   const mapped = (await (await exchangeCode(await authorizationCode(authorize.href))).json()) as {
@@ -710,6 +747,8 @@ try {
     audience: "flow-client",
   });
   assert.equal(payload.sub, user.id);
+  assert.equal("email" in payload, false);
+  assert.equal("email_verified" in payload, false);
   assert.equal(payload.username, "preserved");
   assert.deepEqual(payload.groups, ["review-team"]);
   const current = (await (await userInfo(mapped.access_token)).json()) as {
