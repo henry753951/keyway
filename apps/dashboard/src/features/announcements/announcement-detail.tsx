@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, Pin, Send, Timer, Trash2, UsersRound, Wrench } from "lucide-react";
+import { Ellipsis, Mail, Pencil, Pin, Send, Timer, Trash2, UsersRound, Wrench } from "lucide-react";
 import { createElement, useState } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
@@ -125,6 +125,18 @@ export function AnnouncementDetail({
       </DropdownMenu>
     ) : undefined;
 
+  const email = item.delivery.email;
+  const emailStatus = email
+    ? [
+        `已寄出 ${email.sent} 封`,
+        email.pending && `待寄 ${email.pending}`,
+        email.failed && `失敗 ${email.failed}`,
+        email.skipped && `略過 ${email.skipped}`,
+        email.unknown && `結果未明 ${email.unknown}`,
+      ]
+        .filter(Boolean)
+        .join("、")
+    : undefined;
   const removed = impact
     ? [
         "這則公告",
@@ -136,6 +148,7 @@ export function AnnouncementDetail({
     ...(item.delivery.push && impact && impact.notifications > impact.pendingDeliveries
       ? ["已送出的推播仍在對方裝置上"]
       : []),
+    ...(item.delivery.forceEmail ? ["已寄出的 Email 無法收回"] : []),
     "稽核紀錄",
   ];
 
@@ -195,8 +208,17 @@ export function AnnouncementDetail({
           )}
         </InsetGroup>
         {(item.mine || item.can.delete) && (
-          <InsetGroup caption="發送" footnote="發佈後對象與推播不能更改。">
+          <InsetGroup caption="發送" footnote="發佈後無法更改對象或發送方式。">
             <Row icon={UsersRound} label="收到的人" value={`${item.delivery.recipients} 人`} />
+            {item.delivery.forceEmail && (
+              <Row
+                icon={Mail}
+                label="強制 Email 通知"
+                detail={emailStatus ?? "已啟用"}
+                detailLines={2}
+                info={emailStatus}
+              />
+            )}
             <Row icon={Send} label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
           </InsetGroup>
         )}

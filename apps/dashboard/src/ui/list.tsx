@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Copy, type LucideIcon } from "lucide-react";
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.js";
 import { Switch } from "./switch.js";
 import { AppLink } from "./navigation/link.js";
 import { cn } from "./lib/utils.js";
@@ -679,6 +680,7 @@ export function ToggleRow({
   detail,
   checked,
   disabled,
+  disabledReason,
   busy,
   onChange,
 }: {
@@ -689,10 +691,13 @@ export function ToggleRow({
   detail?: ReactNode;
   checked: boolean;
   disabled?: boolean;
+  /** Keeps the explanation available by hover, keyboard and touch when this switch is off. */
+  disabledReason?: string;
   busy?: boolean;
   onChange: (value: boolean) => void;
 }) {
   const id = useId();
+  const [explaining, setExplaining] = useState(false);
   const name = typeof label === "string" ? label : "這個設定";
   const pending = Boolean(busy);
   const slow = useDelayedPending(pending);
@@ -730,13 +735,35 @@ export function ToggleRow({
             label="處理中"
             className="size-4 text-muted-foreground"
           />
-          <Switch
-            id={id}
-            checked={checked}
-            disabled={disabled || slow}
-            aria-busy={pending || undefined}
-            onCheckedChange={(value) => !pending && onChange(value)}
-          />
+          {disabled && disabledReason ? (
+            <Tooltip open={explaining} onOpenChange={setExplaining}>
+              <span className="relative inline-flex shrink-0">
+                <Switch id={id} disabled checked={checked} className="pointer-events-none" />
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`關於${name}`}
+                    className="absolute top-1/2 left-1/2 size-11 -translate-x-1/2 -translate-y-1/2 rounded-md focus-inset"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      setExplaining(true);
+                    }}
+                  />
+                </TooltipTrigger>
+              </span>
+              <TooltipContent sideOffset={8} collisionPadding={12} className="max-w-60">
+                {disabledReason}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <Switch
+              id={id}
+              checked={checked}
+              disabled={disabled || slow}
+              aria-busy={pending || undefined}
+              onCheckedChange={(value) => !pending && onChange(value)}
+            />
+          )}
         </span>
       </div>
     </li>
@@ -798,6 +825,7 @@ export function ChoiceRow({
 export function FieldRow({
   id,
   label,
+  icon,
   info,
   stacked = false,
   hint,
@@ -806,6 +834,7 @@ export function FieldRow({
   /** The control's id, for the label. */
   id?: string;
   label: ReactNode;
+  icon?: LucideIcon;
   info?: ReactNode;
   stacked?: boolean;
   /** A few words under the control (a format, an error). */
@@ -824,9 +853,11 @@ export function FieldRow({
         <span
           className={cn(
             "shrink-0",
+            icon && "flex items-center gap-2",
             stacked ? type.secondary : cn("w-[6.5rem] sm:w-32", type.rowLabel),
           )}
         >
+          {icon && <RowIcon icon={icon} />}
           <label htmlFor={id}>{label}</label>
           {info && <InfoTip label={name}>{info}</InfoTip>}
         </span>

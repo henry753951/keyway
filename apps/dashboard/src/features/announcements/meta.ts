@@ -130,6 +130,8 @@ export function announcementError(error: unknown, fallback: string): string {
       if (scope === "hour") return `一小時最多發佈 ${limit} 則${then}。`;
       return `一天最多發佈 ${limit} 則${then}。`;
     }
+    case "email_not_configured":
+      return "寄信服務尚未設定，請先關閉強制 Email 通知。";
     case "audience_empty":
       return "請選擇要給誰看。";
     case "unknown_role":

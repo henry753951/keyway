@@ -1,5 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Inbox, Pin, Send, Timer, UsersRound, Wrench } from "lucide-react";
+import {
+  AlignLeft,
+  Mail,
+  Tags,
+  Type,
+  Inbox,
+  Pin,
+  Send,
+  Timer,
+  UsersRound,
+  Wrench,
+} from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { createElement, useState, type FormEvent } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
@@ -81,9 +92,20 @@ export function ComposeView({
     staleTime: 30_000,
   });
   const people = reach.data?.recipients;
+  const mailReady = poster.emailConfigured === true;
+  const mailCount = reach.data?.emailRecipients;
+  const mailSummary = mailCount === undefined ? "人數待確認" : `預計 ${mailCount} 封`;
+  const emailHelp =
+    "另寄給公告對象，包含待啟用成員，不受推播設定影響。待啟用或尚未驗證信箱者只收到提醒與連結。";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!editing && draft.forceEmail && !mailReady) {
+      set({ forceEmail: false });
+      setError("寄信服務尚未設定，已關閉強制 Email 通知。");
+      setStep("form");
+      return;
+    }
     const problem = draftProblem(draft, Boolean(editing));
     if (problem) {
       setError(problem);
@@ -162,8 +184,16 @@ export function ComposeView({
                 })}
                 value={people !== undefined ? `${people} 人` : undefined}
               />
-              <Row icon={Inbox} label="通知" value="一定會收到" />
+              <Row icon={Inbox} label="站內通知" value="已啟用成員" />
               <Row icon={Send} label="推播" value={draft.push ? "依個人設定" : "不傳送"} />
+              <Row
+                icon={Mail}
+                label="強制 Email 通知"
+                value={draft.forceEmail ? mailSummary : "不寄送"}
+                info={emailHelp}
+                detail={draft.forceEmail ? "包含待啟用成員，不受推播設定影響" : undefined}
+                detailLines={2}
+              />
               {preview.expiresAt && (
                 <Row
                   icon={Timer}
@@ -180,7 +210,7 @@ export function ComposeView({
               caption="內容"
               info="內文支援 **粗體**、*斜體*、`代碼`、以「- 」開頭的清單，以及 [文字](https://…) 連結；網址也會自動變成連結。"
             >
-              <FieldRow id="announcement-title" label="標題">
+              <FieldRow icon={Type} id="announcement-title" label="標題">
                 <Input
                   id="announcement-title"
                   value={draft.title}
@@ -191,7 +221,7 @@ export function ComposeView({
                   required
                 />
               </FieldRow>
-              <FieldRow id="announcement-category" label="類別">
+              <FieldRow icon={Tags} id="announcement-category" label="類別">
                 <InsetSelect
                   id="announcement-category"
                   value={draft.category}
@@ -206,7 +236,7 @@ export function ComposeView({
                   ))}
                 </InsetSelect>
               </FieldRow>
-              <FieldRow id="announcement-body" label="內文" stacked>
+              <FieldRow icon={AlignLeft} id="announcement-body" label="內文" stacked>
                 <textarea
                   id="announcement-body"
                   value={draft.body}
@@ -232,7 +262,7 @@ export function ComposeView({
               <InsetGroup
                 caption="發送"
                 info="關掉公告推播的人不會收到推播。"
-                footnote="通知一定會收到；發佈後不能更改。"
+                footnote="發佈後無法更改發送方式。"
               >
                 <ToggleRow
                   icon={Send}
@@ -244,6 +274,18 @@ export function ComposeView({
                   }
                   checked={draft.push}
                   onChange={(push) => set({ push })}
+                />
+                <ToggleRow
+                  icon={Mail}
+                  label="強制 Email 通知"
+                  checked={mailReady && draft.forceEmail}
+                  disabled={!mailReady}
+                  disabledReason="請先設定寄信服務與寄件地址。"
+                  info={mailReady ? emailHelp : undefined}
+                  detail={
+                    !mailReady ? "尚未設定寄信服務" : draft.forceEmail ? mailSummary : undefined
+                  }
+                  onChange={(forceEmail) => set({ forceEmail })}
                 />
               </InsetGroup>
             )}

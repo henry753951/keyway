@@ -1,9 +1,10 @@
+import { NavAddButton } from "@/ui/nav-actions";
 import { LOCATION_CHANGED, PATH_CHANGED } from "@/app/routes";
 import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
-import { EmptyState, NavButton, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
+import { EmptyState, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
 import { Section } from "@/ui/list";
@@ -440,9 +441,7 @@ function TokenList({
   // Administrators create service tokens only (never someone's API token).
   const canCreate = !admin || data.routes.length > 0;
   const createButton = admin ? (
-    <NavButton strong={false} disabled={!canCreate} onClick={create}>
-      新增
-    </NavButton>
+    <NavAddButton label="新增服務權杖" disabled={!canCreate} onClick={create} />
   ) : (
     <Button className="rounded-full" onClick={create}>
       <Plus />

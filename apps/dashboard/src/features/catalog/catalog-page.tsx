@@ -1,3 +1,4 @@
+import { NavAddButton } from "@/ui/nav-actions";
 import type { Placement } from "./directory-position";
 import { AppWindow, Network, Waypoints } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -16,7 +17,7 @@ import {
   type CreateApplicationInput,
 } from "@/api/client";
 import type { Crumb } from "@/components/breadcrumbs";
-import { EmptyState, NavButton, PageHeader } from "@/components/page-layout";
+import { EmptyState, PageHeader } from "@/components/page-layout";
 import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
 import { FlowDialog } from "@/components/flow-dialog";
@@ -282,14 +283,17 @@ export function CatalogPage({
         view.name === "networks" ? undefined : isRoutesBase(base) ? (
           <>
             <GatewayDocsButton />
-            <NavButton strong={false} onClick={() => go({ name: "new-kind", kind: "route" })}>
-              新增
-            </NavButton>
+            <NavAddButton
+              label="新增自架服務"
+              onClick={() => go({ name: "new-kind", kind: "route" })}
+            />
           </>
         ) : (
-          <NavButton tour={tourAnchors.appNew} strong={false} onClick={() => go({ name: "new" })}>
-            新增
-          </NavButton>
+          <NavAddButton
+            label="新增應用"
+            tour={tourAnchors.appNew}
+            onClick={() => go({ name: "new" })}
+          />
         )
       }
     >

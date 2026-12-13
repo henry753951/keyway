@@ -11,6 +11,7 @@ import { createSamlServer } from "./idp/saml.ts";
 import { startIconCleanup } from "./features/application-icons/storage.ts";
 import { startNasSync } from "./features/nas/sync.ts";
 import { startRetention } from "./features/retention/retention.ts";
+import { startAnnouncementEmails } from "./features/announcements/email.ts";
 import { startNotificationDelivery } from "./features/notifications/delivery.ts";
 import { startAccessTokenExpiryNotices } from "./features/access-tokens/expiry-notices.ts";
 import { startConfigReconcile } from "./features/app-routes/route-changes.ts";
@@ -46,6 +47,7 @@ const jobs = [
   startNasSync(db, config, coordination),
   startRetention(db, coordination),
   startNotificationDelivery(db, config, coordination),
+  startAnnouncementEmails(db, config, coordination),
   startAccessTokenExpiryNotices(db, coordination),
   startGatewayHousekeeping(db, coordination),
   startConfigReconcile(db, config, coordination),

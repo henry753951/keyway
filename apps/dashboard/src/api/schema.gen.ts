@@ -18762,7 +18762,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * @description Posts an announcement to the audience's inbox and, when `push` is on, Web Push. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.
+         * @description Posts to the inbox, optionally pushes and queues individual email when `forceEmail` is selected and mail is configured. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.
          *
          *     **呼叫方式**：瀏覽器、Keyway CLI、API 權杖（`announcements:write`）　**限流**：每天 5 次（每人）；每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）
          */
@@ -21939,6 +21939,7 @@ export interface components {
             }[];
             poster: {
                 canPost: boolean;
+                emailConfigured?: boolean;
                 canPin: boolean;
                 canAddressAll: boolean;
                 hourlyLimit: number | null;
@@ -21948,6 +21949,7 @@ export interface components {
         AnnouncementReach: {
             recipients: number;
             pushOff: number;
+            emailRecipients?: number;
         };
         AnnouncementAudience: {
             all: boolean;
@@ -21993,6 +21995,7 @@ export interface components {
             audience: components["schemas"]["AnnouncementAudience"];
             /** @default true */
             push: boolean;
+            forceEmail?: boolean;
         };
         Announcement: components["schemas"]["AnnouncementSummary"] & {
             body: string;
@@ -22014,6 +22017,14 @@ export interface components {
             delivery: {
                 push: boolean;
                 recipients: number;
+                forceEmail?: boolean;
+                email?: {
+                    pending: number;
+                    sent: number;
+                    failed: number;
+                    skipped: number;
+                    unknown: number;
+                };
             };
             can: {
                 edit: boolean;

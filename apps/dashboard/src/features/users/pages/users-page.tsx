@@ -1,3 +1,4 @@
+import { NavAddButton } from "@/ui/nav-actions";
 import { ReservedPrefixes } from "../components/reserved-prefixes";
 import { DeletionFollowUps } from "../components/delete-user";
 import { PasskeyIcon } from "@/components/passkey-icon";
@@ -11,7 +12,7 @@ import { FilterMenu } from "@/components/filter-menu";
 import { ListToolbar } from "@/components/list-toolbar";
 import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
-import { EmptyState, NavButton, PageHeader, RefreshButton } from "@/components/page-layout";
+import { EmptyState, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
 import { Row, sectionSurface } from "@/ui/list";
 import { StatusBadge } from "@/components/status-badge";
@@ -146,11 +147,7 @@ function UserList({ go }: { go: (view: View) => void }) {
               : `共 ${total} 個帳號。`
         }
         refreshing={list.status === "ready" && list.refreshing}
-        actions={
-          <NavButton strong={false} onClick={() => go({ name: "new" })}>
-            新增
-          </NavButton>
-        }
+        actions={<NavAddButton label="新增成員" onClick={() => go({ name: "new" })} />}
       />
       <ListToolbar
         search={{ value: text, onChange: setText, placeholder: "搜尋姓名、帳號或 Email" }}

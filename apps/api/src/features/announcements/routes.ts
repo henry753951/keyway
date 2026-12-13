@@ -54,7 +54,12 @@ function contentProblem(input: {
  * 公告 under /api/v1/announcements: list, one announcement, post, edit, delete, read state, and
  * the picker's roles and people. Every check is here on the server.
  */
-export function registerAnnouncementRoutes({ app, db, authenticateRequest }: RouteContext): void {
+export function registerAnnouncementRoutes({
+  app,
+  db,
+  authenticateRequest,
+  mailer,
+}: RouteContext): void {
   async function viewer(c: Context): Promise<Viewer | null> {
     const auth = await authenticateRequest(c);
     return auth
@@ -111,6 +116,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
           ...options,
           poster: {
             canPost: true,
+            emailConfigured: Boolean(mailer),
             canPin: me.isAdmin,
             canAddressAll: me.isAdmin,
             hourlyLimit: me.isAdmin ? postLimits.admin.hour.limit : null,
@@ -148,7 +154,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
       method: "post",
       path: "/api/v1/announcements",
       description:
-        "Posts an announcement to the audience's inbox and, when `push` is on, Web Push. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.",
+        "Posts to the inbox, optionally pushes and queues individual email when `forceEmail` is selected and mail is configured. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.",
       request: { body: json(createSchema) },
       responses: {
         201: json(createdSchema),
@@ -165,6 +171,7 @@ export function registerAnnouncementRoutes({ app, db, authenticateRequest }: Rou
       if (input.pinned && !me.isAdmin) return c.json({ error: "pin_admin_only" }, 403);
       if (input.audience.all && !me.isAdmin)
         return c.json({ error: "audience_all_admin_only" }, 403);
+      if (input.forceEmail && !mailer) return c.json({ error: "email_not_configured" }, 400);
       const problem = contentProblem(input) ?? (await checkAudience(db, input.audience));
       if (problem) return c.json({ error: problem }, 400);
       const result = await postAnnouncement(db, me, input);

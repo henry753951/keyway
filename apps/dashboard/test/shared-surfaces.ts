@@ -28,6 +28,7 @@ import { Sheet } from ${source("ui/sheet.tsx")};
 import { FlowDialog } from ${source("ui/flow-dialog.tsx")};
 import { MotionFeatures } from ${source("ui/lib/motion.tsx")};
 import { QueryClient, QueryClientProvider } from ${JSON.stringify(Bun.resolveSync("@tanstack/react-query", import.meta.dirname))};
+import { ComposeView } from ${source("features/announcements/compose.tsx")};
 import { AnnouncementsPage } from ${source("features/announcements/announcements-page.tsx")};
 import { TooltipProvider } from ${source("ui/tooltip.tsx")};
 const style=document.createElement("style");
@@ -75,6 +76,45 @@ try {
    if(getComputedStyle(search).borderBottomWidth!=="0px" || title.querySelector(".border-b"))
      throw Error("Extra pane divider");
  } else if(getComputedStyle(toolbar).position!=="sticky") throw Error("Missing mobile sticky search");
+ // A disabled switch retains a keyboard- and touch-accessible explanation.
+ const options={roles:[],people:[],poster:{canPost:true,canPin:true,canAddressAll:true,hourlyLimit:10,dailyLimit:30}};
+ let posted;
+ window.fetch=async()=>Response.json({recipients:1,pushOff:0,emailRecipients:7});
+ function compose(emailConfigured){
+   flushSync(()=>root.render(<MotionFeatures><QueryClientProvider client={new QueryClient()}>
+     <TooltipProvider><ComposeView key={String(emailConfigured)} options={{...options,poster:{...options.poster,emailConfigured}}}
+       crumbs={[]} onPost={async input=>{posted=input}} onSave={async()=>{}} /></TooltipProvider>
+   </QueryClientProvider></MotionFeatures>));
+ }
+ compose(false);
+ const mail=()=>[...document.querySelectorAll('label')].find(label=>label.textContent==="強制 Email 通知").control;
+ const help=document.querySelector('[aria-label="關於強制 Email 通知"]');
+ if(!mail().disabled || !help)throw Error("Missing disabled email control");
+ help.focus();
+ await wait(110);
+ if(!document.querySelector('[role=tooltip]')?.textContent.includes("寄信服務"))throw Error("Missing email configuration help");
+ help.blur();
+ await wait(180);
+ help.click();
+ await wait(100);
+ if(!document.querySelector('[role=tooltip]'))throw Error("Email help did not respond to touch");
+ compose(true);
+ await wait(160);
+ if(mail().disabled||mail().getAttribute("aria-checked")!=="false")throw Error("Mail needs explicit opt-in");
+ for(const id of ['announcement-title','announcement-body']){
+   const control=document.getElementById(id);
+   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control),"value").set.call(control,"Demo");
+   control.dispatchEvent(new Event("input",{bubbles:true}));
+ }
+ mail().click();
+ await wait(90);
+ const submit=()=>document.querySelector("form").requestSubmit();
+ submit();
+ await wait(240);
+ if(!document.body.innerText.includes("預計 7 封")||posted)throw Error("Missing email preview or premature post");
+ submit();
+ await wait(60);
+ if(!posted?.forceEmail||!posted?.push||!posted?.audience.all)throw Error("Wrong delivery or audience");
  document.body.dataset.result="PASS";
 } catch(e){document.body.dataset.result=String(e)}
 `,
