@@ -10,6 +10,7 @@ import {
   passwordStrength,
   type DsmSession,
 } from "./dsm.ts";
+import { readLinkedIdentity } from "./linked.ts";
 import { nasPasswordValue } from "./contracts.ts";
 
 type NasTierKey = "MEMBER" | "ADMIN";
@@ -311,19 +312,28 @@ export async function setNasPassword(
   password: string,
   identity: string[],
 ) {
-  const remote = await dsmUser(config, sid, account.username);
-  assertOwnership(config, account, remote);
-  if (account.status !== "ACTIVE" || remote.expired !== "normal")
-    throw new NasError("nas_account_disabled");
+  async function verifiedTarget() {
+    const user =
+      account.linkedFingerprint !== null
+        ? await readLinkedIdentity(config, sid, account)
+        : await dsmUser(config, sid, account.username);
+    if (account.linkedFingerprint === null) assertOwnership(config, account, user);
+    if (account.status !== "ACTIVE" || user.expired !== "normal")
+      throw new NasError("nas_account_disabled");
+    return user;
+  }
+  const remote = await verifiedTarget();
   if (!acceptablePassword(password, identity, await passwordStrength(config, sid, password)))
     throw new NasError("nas_password_too_weak");
   await dsmRequest(
     config,
     "SYNO.Core.User.PasswordPolicy",
     "check",
-    { name: account.username, description: nasMarker(config, account.userId), password },
+    { name: account.username, description: remote.description, password },
     sid,
   );
+  // DSM targets writes by name. Re-check the binding after the two policy requests.
+  await verifiedTarget();
   try {
     await dsmRequest(config, "SYNO.Core.User", "set", { name: account.username, password }, sid);
   } catch (error) {

@@ -167,7 +167,6 @@ export function registerNasRoutes(context: RouteContext): void {
         !(await db.nasAccount.count({
           where: {
             userId: auth.user.id,
-            linkedFingerprint: null,
             status: "ACTIVE",
             tier: auth.user.nasTier,
           },
@@ -246,7 +245,7 @@ export function registerNasRoutes(context: RouteContext): void {
             }
             const owner = await tx.user.findUnique({ where: { id: userId } });
             const account = await tx.nasAccount.findUnique({ where: { userId } });
-            if (!account || account.linkedFingerprint) return { error: "not_found" };
+            if (!account) return { error: "not_found" };
             if (!owner || owner.status !== "ACTIVE" || owner.nasTier !== account.tier)
               return { error: "nas_account_disabled" };
             if (account.version !== version) return { error: "nas_version_conflict" };

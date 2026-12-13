@@ -35,7 +35,9 @@ Pass a JSON array on stdin to `node apps/api/src/scripts/link-nas.ts --preview`.
 
 Repeat with `--apply` only after review. Both modes re-read DSM and compare the current email, identity and active state. A conflict stops the batch. Apply records only local links and audit events in one transaction. An exact repeat creates nothing. Neither command modifies DSM. A UID can have only one owner. Never link the connector or a built-in account.
 
-Enable automatic sync only after verifying the links. Pending invitations keep their existing DSM access. After activation, only an email difference or explicit revocation can cause a write. Disabling a user or removing NAS access expires the account. Re-enabling requires an independent DSM review and unlock. Keyway never renames, recreates, resets passwords, edits descriptions, changes groups or writes ACLs for linked accounts. The original tier is descriptive. Password generation and vault controls apply only to provisioned accounts. A changed origin, username, UID or description stops reconciliation. Inspect the mismatch and restore the verified identity before retrying. Pause automatic sync before recovery and never run two writers together.
+Enable automatic sync only after verifying the links. Pending invitations keep their existing DSM access. After activation, automatic sync writes only for an email difference or explicit revocation. Disabling a user or removing NAS access expires the account. Re-enabling requires an independent DSM review and unlock. Linking and sync never change passwords, names, descriptions, groups or ACLs. The original tier is descriptive.
+
+Active members can set or generate their own SMB password and use the Passkey vault on both linked and provisioned accounts. A confirmed change replaces the DSM local password. Update saved credentials on computers that mount the share. The previous password cannot be recovered through Keyway. Before the password-only write, Keyway checks the live DSM identity again, including the UID, account name and original description fingerprint for a linked account. A changed origin, username, UID or description stops reconciliation. Inspect the mismatch and restore the verified identity before retrying. Pause automatic sync before recovery and never run two writers together.
 
 ## Provisioned accounts and groups
 
@@ -58,7 +60,7 @@ Set `NAS_SYNC_ENABLED=true` to let the API keep DSM in line with Keyway. It defa
 
 ## Passwords
 
-**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets only the owner of a provisioned account set their SMB password.
+**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets owners of active NAS accounts set or generate their own SMB password.
 
 - Setting it requires a recent sign-in or a Passkey assertion, an active binding, the current version and a per-user rate limit.
 - Passwords need 16–127 characters (at most 127 UTF-8 bytes) without control characters, a DSM strength score of 4, about 60 bits of estimated entropy, no parts of the account's name or email, and the NAS's own password policy. The browser can generate a random password. The strength check runs on the server as well.

@@ -58,14 +58,10 @@ export function NasAccountPage() {
     );
   const data = resource.value;
   const account = data.account;
-  // Older servers do not grant linked accounts the ability to change DSM credentials.
-  const passwordEnabled = Boolean(
-    account && (!account.linked || ("passwordEnabled" in data && data.passwordEnabled === true)),
-  );
   return (
     <PageState status="ready" skeleton={skeleton}>
       <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
-        {view.name === "password" && account && data.configured && passwordEnabled ? (
+        {view.name === "password" && account && data.configured ? (
           <PasswordView
             account={account}
             key={account.userId}
@@ -93,7 +89,6 @@ export function NasAccountPage() {
               <Overview
                 account={account}
                 dsmUrl={data.dsmUrl}
-                passwordEnabled={passwordEnabled}
                 smbPath={data.smbPath}
                 openPassword={() => go({ name: "password" })}
               />
@@ -128,10 +123,8 @@ function Overview({
   dsmUrl,
   smbPath,
   openPassword,
-  passwordEnabled,
 }: {
   account: NasAccount;
-  passwordEnabled: boolean;
   dsmUrl: string | null;
   smbPath: string | null;
   openPassword: () => void;
@@ -149,11 +142,9 @@ function Overview({
         footer={
           !active
             ? `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
-            : account.linked && !passwordEnabled
-              ? "沿用原有 SMB 密碼，請在 DSM 管理。"
-              : dsmUrl
-                ? "網頁版用 Keyway 帳號直接登入。"
-                : undefined
+            : dsmUrl
+              ? "網頁版用 Keyway 帳號直接登入。"
+              : undefined
         }
       >
         <CopyRow
@@ -180,40 +171,31 @@ function Overview({
         )}
       </Section>
 
-      {(smbPath || passwordEnabled) && (
-        <Section
-          caption="在電腦上掛載"
-          info="在 Finder 或檔案總管掛載資料夾前，請先連上內部網路或 VPN。SMB 密碼和 Keyway 登入分開。"
-          footer={
-            account.linked && passwordEnabled && !account.passwordSetAt
-              ? "原有密碼仍可使用。更換後，請更新電腦上儲存的密碼。"
-              : undefined
-          }
-        >
-          {smbPath && <ServerAddress smbPath={smbPath} />}
-          {passwordEnabled && account.passwordSetAt && active && (
-            <SavedPassword
-              key={account.userId + ":" + account.version}
-              userId={account.userId}
-              setAt={account.passwordSetAt}
-            />
-          )}
-          {passwordEnabled && (
-            <NavigationRow
-              icon={KeyRound}
-              title={account.linked || account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
-              value={!account.linked && !account.passwordSetAt ? "尚未設定" : undefined}
-              tone="warn"
-              href={viewPath({ name: "password" })}
-              onNavigate={openPassword}
-              tour="nas-password"
-            />
-          )}
-          {smbPath && (
-            <NavigationRow icon={BookOpen} title="掛載步驟" onClick={() => setHelp(true)} />
-          )}
-        </Section>
-      )}
+      <Section
+        caption="在電腦上掛載"
+        info="在 Finder 或檔案總管掛載資料夾前，請先連上內部網路或 VPN。SMB 密碼和 Keyway 登入分開。"
+      >
+        {smbPath && <ServerAddress smbPath={smbPath} />}
+        {account.passwordSetAt && active && (
+          <SavedPassword
+            key={account.userId + ":" + account.version}
+            userId={account.userId}
+            setAt={account.passwordSetAt}
+          />
+        )}
+        <NavigationRow
+          icon={KeyRound}
+          title={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+          value={!account.passwordSetAt ? "尚未設定" : undefined}
+          tone="warn"
+          href={viewPath({ name: "password" })}
+          onNavigate={openPassword}
+          tour="nas-password"
+        />
+        {smbPath && (
+          <NavigationRow icon={BookOpen} title="掛載步驟" onClick={() => setHelp(true)} />
+        )}
+      </Section>
       {smbPath && (
         <FlowDialog
           open={help}
@@ -229,9 +211,7 @@ function Overview({
                 先確認已連上內部網路或 VPN。
               </li>
               <li className="px-4 py-3 text-[15px] leading-relaxed">
-                {!passwordEnabled
-                  ? "請使用原有的 SMB 密碼，忘記密碼時請聯絡 NAS 管理員。"
-                  : "請使用 SMB 密碼，忘記密碼時可在這一頁更換。"}
+                請使用 SMB 密碼，忘記密碼時可在這一頁更換。
               </li>
               <li className="px-4 py-3 text-[15px] leading-relaxed">
                 帳號狀態要是「可以使用」才能掛載；「同步中」通常幾分鐘內完成，「同步沒完成」請找管理員。

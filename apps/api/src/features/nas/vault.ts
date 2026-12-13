@@ -124,7 +124,6 @@ export function registerNasVaultRoutes({
       ? db.nasAccount.findFirst({
           where: {
             userId: auth.user.id,
-            linkedFingerprint: null,
             status: "ACTIVE",
             tier: auth.user.nasTier,
           },
@@ -211,12 +210,7 @@ export function registerNasVaultRoutes({
           // The same lock as password changes, so a vault never outlives a newer password.
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`nas-account:${userId}`}, 0))::text`;
           const account = await tx.nasAccount.findUnique({ where: { userId } });
-          if (
-            !account ||
-            account.linkedFingerprint ||
-            account.status !== "ACTIVE" ||
-            account.tier !== auth.user.nasTier
-          )
+          if (!account || account.status !== "ACTIVE" || account.tier !== auth.user.nasTier)
             return "not_found" as const;
           await verified.consume(tx);
           if (account.version !== input.version || !account.passwordSetAt)
@@ -323,12 +317,7 @@ export function registerNasVaultRoutes({
       try {
         const found = await db.$transaction(async (tx) => {
           const account = await tx.nasAccount.findUnique({ where: { userId } });
-          if (
-            !account ||
-            account.linkedFingerprint ||
-            account.status !== "ACTIVE" ||
-            account.tier !== auth.user.nasTier
-          )
+          if (!account || account.status !== "ACTIVE" || account.tier !== auth.user.nasTier)
             return null;
           await verified.consume(tx);
           const vault = await tx.nasPasswordVault.findUnique({ where: { userId } });

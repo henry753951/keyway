@@ -185,7 +185,7 @@ export function PasswordView({
         open={confirming}
         onOpenChange={setConfirming}
         title="產生並設定新密碼？"
-        description="原有的 DSM 和 SMB 密碼會立即失效，請用新密碼重新連線。"
+        description="設定後立即生效。請用新密碼登入 DSM 並重新連線到共享資料夾。"
         confirmLabel="產生並設定"
         onConfirm={() => {
           // Close first: re-verification may need its own dialog.
@@ -247,7 +247,7 @@ function AppliedView({
             新密碼已就緒
           </h1>
           <p className="mt-1.5 text-[14px] text-muted-foreground">
-            現在可以用這組帳號密碼掛載 NAS；電腦上儲存的舊密碼要更新。
+            請用這組帳號密碼掛載 NAS，並更新電腦上儲存的密碼。
           </p>
         </m.div>
       </div>
