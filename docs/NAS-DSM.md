@@ -107,6 +107,7 @@ Changes take effect without a restart. Each API process reads the saved connecti
 ```dotenv
 NAS_OIDC_CLIENT_ID=nas
 NAS_DSM_URL=https://nas.example.com/
+NAS_SMB_HOST=files.example.com
 NAS_API_ORIGIN=https://192.168.1.10:5001
 NAS_API_USERNAME=keyway_api
 NAS_API_PASSWORD=<random, at least 32 characters>
@@ -117,6 +118,7 @@ NAS_ADMIN_GROUP=administrators
 NAS_ACCOUNT_PREFIX=kw_
 ```
 
+- Set `NAS_SMB_HOST` when members mount files through a different host from the DSM API. Use a bare DNS hostname or IPv4 address, without a protocol, port or path. The example displays `\\files.example.com\home`. If omitted, the mount instructions use the DSM API hostname. This optional setting also works with a connection saved in the admin UI. It does not change the browser link, API destination or TLS verification.
 - Group names use letters, digits, `_`, `.` or `-` (up to 64 characters) and must differ. The prefix is a lowercase letter, up to 14 lowercase letters or digits, then `_` or `-` (for example `kw_` or `lab-`); the separator lets Keyway read an account's prefix back from its stored name.
 - The connector is a dedicated DSM administrator used only by Keyway; never use a person's account.
 - The web route pins the leaf's SHA-256 fingerprint and checks neither the chain, name nor expiry. The environment has no pin: without `NAS_API_CA_PEM` the connector fails closed with `nas_not_configured`.
