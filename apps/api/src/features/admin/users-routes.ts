@@ -298,11 +298,19 @@ export function registerAdminUserRoutes({
           async (tx) => {
             const current = await tx.user.findUnique({
               where: { id, kind: "PERSON" },
-              include: { roles: { include: { role: true } } },
+              include: {
+                nasAccount: { select: { linkedFingerprint: true, tier: true } },
+                roles: { include: { role: true } },
+              },
             });
             if (!current) return { kind: "not_found" as const };
             if (input.nasTier !== undefined && input.expectedNasTier !== current.nasTier)
               return { kind: "concurrent_change" as const };
+            if (input.nasTier && input.nasTier !== current.nasTier) {
+              const linked = current.nasAccount;
+              if (linked?.linkedFingerprint && linked.tier !== input.nasTier)
+                return { kind: "linked_tier" as const };
+            }
             if (input.status === "ACTIVE" && !current.activatedAt)
               return { kind: "not_activated" as const };
             if (input.status === "PENDING" && current.activatedAt)
@@ -404,6 +412,7 @@ export function registerAdminUserRoutes({
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
         if (result.kind === "not_found") return c.json({ error: "not_found" }, 404);
+        if (result.kind === "linked_tier") return c.json({ error: "nas_linked_tier_fixed" }, 409);
         if (result.kind === "concurrent_change") return c.json({ error: "concurrent_change" }, 409);
         if (result.kind === "not_activated") return c.json({ error: "not_activated" }, 400);
         if (result.kind === "already_activated") return c.json({ error: "already_activated" }, 400);

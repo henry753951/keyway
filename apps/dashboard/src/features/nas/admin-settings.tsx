@@ -44,7 +44,7 @@ export function NasSettingsView({
     <>
       <NasConnectionGroup onChange={reload} />
       <NasSsoGroup data={data} goSso={goSso} reload={reload} />
-      <InsetGroup caption="群組" footnote="資料夾權限在 DSM 依這兩個群組設定。">
+      <InsetGroup caption="群組" footnote="只套用到 Keyway 建立的帳號。已綁定帳號保留原群組。">
         {data.groups.map((row) => (
           <Row
             key={row.tier}

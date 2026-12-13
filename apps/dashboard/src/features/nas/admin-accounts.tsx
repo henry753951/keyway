@@ -10,18 +10,17 @@ import {
   filterNasItems,
   isNasQueryNarrowed,
   nasQueryDefaults,
-  nasTone,
+  nasBadge,
   nasViewPath,
   needsAttention,
   normalizeNasQuery,
   type NasItem,
   type NasQuery,
 } from "./admin-model";
-import { nasStatus } from "./client";
 
 const tierWord = { MEMBER: "NAS 成員", ADMIN: "NAS 管理員" } as const;
 
-/** Everyone with a Keyway-made NAS account: find one, see who needs a look. */
+/** Everyone with a linked or provisioned NAS account: find one, see who needs a look. */
 export function NasAccountList({
   items,
   onOpen,
@@ -41,7 +40,7 @@ export function NasAccountList({
     return (
       <EmptyState
         icon={<HardDrive />}
-        title="還沒有由 Keyway 開通的 NAS 帳號"
+        title="還沒有 NAS 帳號"
         info="在成員的「NAS」分頁開通 NAS 存取後，帳號會出現在這裡。"
       />
     );
@@ -51,7 +50,7 @@ export function NasAccountList({
         search={{
           value: query.q,
           onChange: (q) => setQuery({ q }),
-          placeholder: "搜尋姓名或帳號",
+          placeholder: "搜尋姓名、帳號或 UID",
         }}
         filters={[
           {
@@ -71,6 +70,7 @@ export function NasAccountList({
             options: [
               { value: "all", label: "所有狀態" },
               { value: "ERROR", label: problems ? `設定失敗 ${problems}` : "設定失敗" },
+              { value: "PENDING", label: "待啟用" },
               { value: "APPLYING", label: "套用中" },
               { value: "ACTIVE", label: "已啟用" },
               { value: "DISABLED", label: "已停用" },
@@ -117,12 +117,12 @@ export function NasAccountList({
                 muted={item.status === "DISABLED"}
                 leading={<InitialAvatar name={item.displayName} className="size-10" />}
                 label={item.displayName}
-                badges={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
+                badges={<StatusText {...nasBadge(item)} />}
                 detail={
                   <>
                     <span className="font-mono text-[12.5px]">{item.username}</span>
                     {" · "}
-                    {tierWord[item.tier]}
+                    {item.linked ? `已綁定 · UID ${item.nasUid ?? "—"}` : tierWord[item.tier]}
                   </>
                 }
               />

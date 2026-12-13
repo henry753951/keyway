@@ -57,11 +57,6 @@ export async function dsmRequest(
   );
   for (const [key, value] of Object.entries(params))
     form.set(key, typeof value === "string" ? value : JSON.stringify(value));
-  if (session) {
-    // DSM Core authenticates before parsing POST fields. Never log request URLs.
-    url.searchParams.set("_sid", session.sid);
-    if (session.synotoken) url.searchParams.set("SynoToken", session.synotoken);
-  }
   const body = form.toString();
   try {
     const target = await dsmTarget(url);
@@ -80,6 +75,9 @@ export async function dsmRequest(
           ...transport,
           headers: {
             host: target.host,
+            // DSM Core authenticates before parsing POST fields. Keep credentials out of URLs.
+            ...(session ? { cookie: "id=" + session.sid } : {}),
+            ...(session?.synotoken ? { "X-SYNO-TOKEN": session.synotoken } : {}),
             "content-type": "application/x-www-form-urlencoded",
             "content-length": Buffer.byteLength(body),
           },

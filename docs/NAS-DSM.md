@@ -1,6 +1,6 @@
 # Synology DSM integration
 
-Keyway can sign people in to a Synology NAS (DSM 7.3 or later) with OIDC and manage one DSM account per Keyway account through the DSM API. Existing DSM accounts are never adopted, renamed or deleted: Keyway only manages the accounts it created.
+Keyway can sign people in to a Synology NAS (DSM 7.3 or later) with OIDC and manage one DSM account per Keyway account through the DSM API. Provisioning never adopts an existing account. Operators can explicitly link a verified existing account with a narrower policy.
 
 ## OIDC configuration
 
@@ -15,7 +15,29 @@ The NAS app is created with **需要 NAS 帳號** on. An administrator can turn 
 
 OIDC covers browser access to DSM. SMB uses a separate NAS password, reachable only on your private network or VPN.
 
-## Accounts and groups
+## Link existing DSM accounts
+
+An operator can link already verified local accounts without provisioning them. Configure a dedicated connector with automatic sync off. Keep the previous directory available for sign-in. Before takeover, stop every previous writer (including manual triggers), wait for outstanding work to finish and compare UID, original source ID, memberships, effective permissions and shared folders. Keep an independent DSM login and recovery plan.
+
+Pass a JSON array on stdin to `node apps/api/src/scripts/link-nas.ts --preview`. Use the immutable Keyway user ID obtained from the verified source mapping. Each entry must contain the original DSM name, positive UID, unique stable description and the verified existing tier. Do not infer identity from email or admin status. Keep the manifest private. Example with synthetic values:
+
+```json
+[
+  {
+    "userId": "3afcec6c-c072-4e72-b39f-f26976da05ba",
+    "username": "alex",
+    "nasUid": 1099,
+    "description": "directory:329",
+    "tier": "MEMBER"
+  }
+]
+```
+
+Repeat with `--apply` only after review. Both modes re-read DSM and compare the current email, identity and active state. A conflict stops the batch. Apply records only local links and audit events in one transaction. An exact repeat creates nothing. Neither command modifies DSM. A UID can have only one owner. Never link the connector or a built-in account.
+
+Enable automatic sync only after verifying the links. Pending invitations keep their existing DSM access. After activation, only an email difference or explicit revocation can cause a write. Disabling a user or removing NAS access expires the account. Re-enabling requires an independent DSM review and unlock. Keyway never renames, recreates, resets passwords, edits descriptions, changes groups or writes ACLs for linked accounts. The original tier is descriptive. Password generation and vault controls apply only to provisioned accounts. A changed origin, username, UID or description stops reconciliation. Inspect the mismatch and restore the verified identity before retrying. Pause automatic sync before recovery and never run two writers together.
+
+## Provisioned accounts and groups
 
 - **NAS 帳號** (`/admin/nas`) shows the SSO application, the tier → DSM group mapping with account counts, the connector account and each managed account's state. A person's NAS access is set on their account page (**NAS** tab): none (default), member or administrator. Keyway administrators are not NAS administrators unless granted.
 - Members join `NAS_MEMBER_GROUP` (default `keyway_members`); administrators join `NAS_MEMBER_GROUP` and `NAS_ADMIN_GROUP` (default `administrators`, DSM's built-in admin group). Create the member group in DSM first, or point the setting at a group you already use. These two are the only groups Keyway changes; other group memberships set in DSM are preserved. After changing a group setting, Keyway stops touching the old group: remove members from it in DSM if they should lose its access.
@@ -36,7 +58,7 @@ Set `NAS_SYNC_ENABLED=true` to let the API keep DSM in line with Keyway. It defa
 
 ## Passwords
 
-**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets only the owner set their SMB password.
+**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets only the owner of a provisioned account set their SMB password.
 
 - Setting it requires a recent sign-in or a Passkey assertion, an active binding, the current version and a per-user rate limit.
 - Passwords need 16–127 characters (at most 127 UTF-8 bytes) without control characters, a DSM strength score of 4, about 60 bits of estimated entropy, no parts of the account's name or email, and the NAS's own password policy. The browser can generate a random password. The strength check runs on the server as well.
@@ -63,14 +85,14 @@ Errors carry a stable `error` code (for example `nas_login_failed`, `nas_not_adm
 
 Sign-in failures map DSM's error codes to stable codes:
 
-| DSM code | Keyway `error` | Meaning |
-| --- | --- | --- |
-| 400 | `nas_login_failed` | Wrong username or password |
-| 401 | `nas_account_disabled_on_nas` | The account is disabled in DSM |
-| 402 | `nas_permission_denied` | The account has no permission to sign in to DSM |
-| 403, 404, 406 | `nas_two_factor_required` | DSM asks for a second factor; use a dedicated account without two-step verification |
-| 407 | `nas_ip_blocked` | DSM blocked the Keyway address (auto-block) |
-| 410 | `nas_password_expired` | DSM requires a password change before sign-in |
+| DSM code      | Keyway `error`                | Meaning                                                                             |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| 400           | `nas_login_failed`            | Wrong username or password                                                          |
+| 401           | `nas_account_disabled_on_nas` | The account is disabled in DSM                                                      |
+| 402           | `nas_permission_denied`       | The account has no permission to sign in to DSM                                     |
+| 403, 404, 406 | `nas_two_factor_required`     | DSM asks for a second factor; use a dedicated account without two-step verification |
+| 407           | `nas_ip_blocked`              | DSM blocked the Keyway address (auto-block)                                         |
+| 410           | `nas_password_expired`        | DSM requires a password change before sign-in                                       |
 
 Any other DSM sign-in error falls back to `nas_login_failed`. Saving and disconnecting need a recent sign-in, and every change is audited.
 

@@ -5,6 +5,8 @@ import { isDsmOrigin } from "./tls.ts";
 export const nasAccountSchema = z
   .object({
     userId: z.uuid(),
+    linked: z.boolean(),
+    nasUid: z.number().int().nullable(),
     username: z.string(),
     tier: z.enum(["MEMBER", "ADMIN"]),
     status: z.enum(["APPLYING", "ACTIVE", "DISABLED", "ERROR"]),

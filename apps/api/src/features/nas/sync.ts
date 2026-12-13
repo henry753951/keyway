@@ -1,3 +1,4 @@
+import { reconcileLinked } from "./linked.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { NasAccount, NasTier, User } from "../../generated/prisma/client.ts";
 import type { Config } from "../../lib/config.ts";
@@ -49,9 +50,10 @@ export function nasDesired(config: Config, user: NasUser, account: NasAccount): 
   return {
     enabled,
     tier: user.nasTier ?? account.tier,
-    username: enabled
-      ? nasUsername(config, user.id, user.username, account.username)
-      : account.username,
+    username:
+      enabled && !account.linkedFingerprint
+        ? nasUsername(config, user.id, user.username, account.username)
+        : account.username,
     email: user.email,
   };
 }
@@ -65,7 +67,13 @@ export function planNasWork(account: NasAccount, desired: NasDesired, now: Date)
   const changed = account.attemptedKey !== nasDesiredKey(desired);
   if (!changed && account.nextAttemptAt && account.nextAttemptAt > now) return "none";
   if (!desired.enabled)
-    return account.status === "DISABLED" && account.errorCode === null ? "none" : "apply";
+    return account.linkedFingerprint &&
+      account.status === "DISABLED" &&
+      (!account.verifiedAt || now.getTime() - account.verifiedAt.getTime() >= VERIFY_MS)
+      ? "refresh"
+      : account.status === "DISABLED" && account.errorCode === null
+        ? "none"
+        : "apply";
   if (
     account.status !== "ACTIVE" ||
     account.nasUid === null ||
@@ -103,6 +111,8 @@ async function claim(db: Db, config: Config, userId: string): Promise<Claim | nu
     const user = await tx.user.findUnique({ where: { id: userId } });
     if (!user?.nasAccessUpdatedAt) return null;
     let account = await tx.nasAccount.findUnique({ where: { userId } });
+    if (account?.linkedFingerprint && user.status === "PENDING" && user.nasTier !== null)
+      return null;
     if (!account) {
       // Committed before any DSM create, so a create that outlives a crash stays owned.
       if (user.status !== "ACTIVE" || user.nasTier === null) return null;
@@ -137,6 +147,8 @@ async function applyToDsm(
   { account, desired }: Claim,
   progress: Progress,
 ) {
+  if (account.linkedFingerprint)
+    return reconcileLinked(config, session, account, desired.enabled, desired.email);
   const recovered = await recoverNasAccount(config, session, account);
   Object.assign(progress, { username: recovered.username, nasUid: recovered.nasUid });
   const target = await renameNasAccount(
@@ -188,7 +200,7 @@ async function commit(
           ...identity,
           ...lease,
           // A routine re-check that failed before changing DSM leaves a usable account usable.
-          ...(work === "apply" || progress.disrupted
+          ...(account.linkedFingerprint || work === "apply" || progress.disrupted
             ? { status: "ERROR" as const, errorCode }
             : {}),
           attempts,
@@ -265,6 +277,7 @@ function lazyDsm(config: Config) {
 /** Read the user's current desired state; null once they no longer opt in at all. */
 async function currentDesired(db: Db, config: Config, account: NasAccount) {
   const user = await db.user.findUnique({ where: { id: account.userId } });
+  if (account.linkedFingerprint && user?.status === "PENDING" && user.nasTier !== null) return null;
   return user?.nasAccessUpdatedAt ? nasDesired(config, user, account) : null;
 }
 
@@ -295,6 +308,13 @@ async function reconcileWith(
       if (!claimed) return;
       // The claim may have waited on a busy DSM session: act on the latest assignment.
       const fresh = await currentDesired(db, config, claimed.account);
+      if (!fresh && claimed.account.linkedFingerprint) {
+        await db.nasAccount.updateMany({
+          where: { userId, leaseToken: claimed.token },
+          data: { leaseToken: null, leaseUntil: null, status: claimed.previousStatus },
+        });
+        return;
+      }
       if (fresh && nasDesiredKey(fresh) !== nasDesiredKey(claimed.desired))
         Object.assign(claimed, { desired: fresh, work: "apply" });
       await settle(db, config, claimed, dsm ?? own!.open);

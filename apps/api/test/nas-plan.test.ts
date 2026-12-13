@@ -15,6 +15,7 @@ const synced = (overrides: Partial<NasAccount> = {}): NasAccount => ({
   userId: randomUUID(),
   username: desired.username,
   nasUid: 1030,
+  linkedFingerprint: null,
   tier: "ADMIN",
   status: "ACTIVE",
   version: 3,
@@ -56,6 +57,14 @@ test("a revoked account is left alone once DSM has it disabled", () => {
     planNasWork(synced({ status: "DISABLED", errorCode: "nas_timeout" }), off, now),
     "apply",
   );
+});
+
+test("revoked linked accounts are rechecked every six hours without a write on every poll", () => {
+  const account = synced({ linkedFingerprint: "a".repeat(64), status: "DISABLED" });
+  const off = { ...desired, enabled: false };
+  assert.equal(planNasWork(account, off, now), "none");
+  assert.equal(planNasWork({ ...account, verifiedAt: minutes(-360) }, off, now), "refresh");
+  assert.equal(planNasWork({ ...account, verifiedAt: null }, off, now), "refresh");
 });
 
 test("a held lease excludes other passes until it expires", () => {

@@ -176,12 +176,14 @@ enum NasTier {
   ADMIN
 }
 
-// An explicit binding to a newly provisioned local NAS account. Existing users are never adopted.
+// A provisioned NAS identity or an explicitly linked existing account.
 model NasAccount {
   userId        String            @id @db.Uuid
   user          User              @relation(fields: [userId], references: [id], onDelete: Restrict)
   username      String            @unique
-  nasUid        Int?
+  nasUid        Int? @unique
+  /// Links pin the original DSM identity, never the generated-account lifecycle.
+  linkedFingerprint String? @db.VarChar(64)
   tier          NasTier           @default(MEMBER)
   status        NasAccountStatus  @default(APPLYING)
   version       Int               @default(1)
