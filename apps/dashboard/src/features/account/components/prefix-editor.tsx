@@ -20,6 +20,7 @@ const PREFIX_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
  */
 export function PrefixEditor({
   open,
+  onAfterClose,
   prefix,
   suffix,
   userId,
@@ -27,6 +28,7 @@ export function PrefixEditor({
   onChanged,
 }: {
   open: boolean;
+  onAfterClose?: () => void;
   prefix: string;
   suffix: string;
   /** Set by an administrator for a member; unset for the signed-in member. */
@@ -41,12 +43,6 @@ export function PrefixEditor({
   const reauth = useReauth();
   const next = value.trim().toLowerCase();
   const formatOk = PREFIX_PATTERN.test(next);
-
-  function reset() {
-    setValue(prefix);
-    setPreview(null);
-    setError("");
-  }
 
   async function check() {
     if (busy || !formatOk || next === prefix) return;
@@ -86,9 +82,9 @@ export function PrefixEditor({
   return (
     <EditSheet
       open={open}
+      onAfterClose={onAfterClose}
       onOpenChange={(next) => {
         if (!next) {
-          reset();
           onClose();
         }
       }}

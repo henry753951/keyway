@@ -115,7 +115,7 @@ function Guide({
         )}
         <p className="mt-1 text-[16px] text-muted-foreground">選一項，帶你做一次。</p>
         <ul
-          className="mt-8 divide-y divide-border overflow-hidden rounded-2xl bg-card"
+          className="mt-8 divide-y divide-border overflow-hidden group-surface bg-card"
           inert={busy}
         >
           {offered.map((tour) => (

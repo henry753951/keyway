@@ -2,7 +2,6 @@ import { RotationSection } from "@/features/access-tokens/rotation";
 import { rotationNotice } from "@/features/access-tokens/rotation-model";
 import {
   Ban,
-  ChevronRight,
   Clock,
   Code,
   Globe,
@@ -13,7 +12,6 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
@@ -29,8 +27,6 @@ import { CopyButton } from "@/features/access-tokens/new-token";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
-import { isPlainClick } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
 import {
   apiTokenEnded,
   apiTokenErrors,
@@ -89,53 +85,27 @@ export function ApiTokenRow({
   /** Rise in on the first load only; filters show rows at once. */
   appear: boolean;
 }) {
-  const reduced = useReducedMotion();
   const muted = apiTokenEnded(token);
   return (
-    <m.li
-      initial={reduced || !appear ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.035, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <a
-        href={href}
-        onClick={(event) => {
-          if (!isPlainClick(event)) return;
-          event.preventDefault();
-          onOpen();
-        }}
-        className="group flex min-h-16 items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:rounded-2xl sm:px-3"
-      >
-        <span
-          className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-2xl bg-muted",
-            muted ? "text-muted-foreground" : "text-foreground/80",
-          )}
-        >
-          <Code className="size-5" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span
-              className={cn("text-[15px] font-medium break-all", muted && "text-muted-foreground")}
-            >
-              {token.name}
-            </span>
-            {chips(token, admin).map((chip) => (
-              <Chip key={chip.label} {...chip} />
-            ))}
-          </span>
-          <span className="mt-0.5 block text-[13px] [overflow-wrap:anywhere] text-muted-foreground">
-            <span className="font-mono">{token.prefix}…</span>
-            {` · ${token.scopes.map((scope) => scopeLabel(list, scope)).join("、")}`}
-          </span>
-        </span>
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-          aria-hidden
-        />
-      </a>
-    </m.li>
+    <Row
+      href={href}
+      onNavigate={onOpen}
+      index={index}
+      appear={appear}
+      muted={muted}
+      icon={Code}
+      label={token.name}
+      badges={chips(token, admin).map((chip) => (
+        <Chip key={chip.label} {...chip} />
+      ))}
+      detailLines={2}
+      detail={
+        <>
+          <span className="font-mono">{token.prefix}…</span>
+          {` · ${token.scopes.map((scope) => scopeLabel(list, scope)).join("、")}`}
+        </>
+      }
+    />
   );
 }
 

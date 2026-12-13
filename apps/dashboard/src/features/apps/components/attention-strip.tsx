@@ -54,7 +54,7 @@ export function AttentionStrip() {
   return (
     <ul
       aria-label="待處理"
-      className="mb-6 overflow-hidden rounded-2xl bg-card motion-safe:animate-in motion-safe:fade-in-0"
+      className="mb-6 overflow-hidden group-surface bg-card motion-safe:animate-in motion-safe:fade-in-0"
     >
       {items.map((item) => {
         const Icon = iconOf[item.id] ?? KeyRound;

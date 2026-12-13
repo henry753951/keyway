@@ -1,3 +1,4 @@
+import { OverlayContent } from "./overlay-session.js";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { HoldButton } from "./hold-button.js";
@@ -24,6 +25,7 @@ type Phase = "idle" | "working" | "done";
 export function DeletionReview({
   open,
   onOpenChange,
+  onAfterClose,
   title,
   removed,
   removedHeading,
@@ -39,6 +41,7 @@ export function DeletionReview({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onAfterClose?: () => void;
   title: string;
   removed: string[];
   removedHeading?: string;
@@ -95,75 +98,80 @@ export function DeletionReview({
       open={open}
       onOpenChange={(next) => !busy && (next ? onOpenChange(true) : close())}
     >
-      <AlertDialogContent className="overflow-x-hidden sm:max-w-[28rem]">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <m.div key={step} {...motionProps} transition={transition} className="grid gap-5">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
-              <AlertDialogDescription id="deletion-review-description">
-                {step === "hold"
-                  ? "按住按鈕約 1 秒刪除，放開就取消。鍵盤可按住空白鍵或 Enter。"
-                  : `${verb}後無法復原。`}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
+      <AlertDialogContent
+        onCloseAutoFocus={() => onAfterClose?.()}
+        className="overflow-x-hidden sm:max-w-[28rem]"
+      >
+        <OverlayContent open={open}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <m.div key={step} {...motionProps} transition={transition} className="grid gap-5">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
+                <AlertDialogDescription id="deletion-review-description">
+                  {step === "hold"
+                    ? "按住按鈕約 1 秒刪除，放開就取消。鍵盤可按住空白鍵或 Enter。"
+                    : `${verb}後無法復原。`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {step === "review" ? (
+                <div className="grid gap-4">
+                  {notice && <output className="block text-sm text-warning">{notice}</output>}
+                  <Lines
+                    heading={removedHeading ?? `一起${verb}`}
+                    lines={removed}
+                    dot="bg-destructive"
+                  />
+                  <Lines heading="會一起更新" lines={changed} dot="bg-warning" />
+                  <Lines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
+                  {children}
+                </div>
+              ) : (
+                <div className="grid gap-2 text-[15px] leading-relaxed">
+                  <p>{summary ?? `上面\u00a0${removed.length}\u00a0項會一起${verb}。`}</p>
+                  {early && (
+                    <output className="block text-sm text-destructive">
+                      放開了，沒有{verb}。要按住到填滿。
+                    </output>
+                  )}
+                </div>
+              )}
+            </m.div>
+          </AnimatePresence>
+          <AlertDialogFooter>
             {step === "review" ? (
-              <div className="grid gap-4">
-                {notice && <output className="block text-sm text-warning">{notice}</output>}
-                <Lines
-                  heading={removedHeading ?? `一起${verb}`}
-                  lines={removed}
-                  dot="bg-destructive"
-                />
-                <Lines heading="會一起更新" lines={changed} dot="bg-warning" />
-                <Lines heading="保留" lines={kept} dot="bg-muted-foreground/40" muted />
-                {children}
-              </div>
+              <>
+                <AlertDialogCancel disabled={slow}>取消</AlertDialogCancel>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  pending={busy}
+                  onClick={() => (hold ? setStep("hold") : void commit())}
+                >
+                  {hold ? `繼續${verb}` : confirmLabel}
+                </Button>
+              </>
             ) : (
-              <div className="grid gap-2 text-[15px] leading-relaxed">
-                <p>{summary ?? `上面\u00a0${removed.length}\u00a0項會一起${verb}。`}</p>
-                {early && (
-                  <output className="block text-sm text-destructive">
-                    放開了，沒有{verb}。要按住到填滿。
-                  </output>
-                )}
-              </div>
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-foreground"
+                  disabled={slow}
+                  onClick={() => !busy && setStep("review")}
+                >
+                  返回
+                </Button>
+                <HoldButton
+                  status={phase}
+                  describedBy="deletion-review-description"
+                  reduced={reduced}
+                  onEarlyRelease={() => setEarly(true)}
+                  onConfirm={() => void commit()}
+                />
+              </>
             )}
-          </m.div>
-        </AnimatePresence>
-        <AlertDialogFooter>
-          {step === "review" ? (
-            <>
-              <AlertDialogCancel disabled={slow}>取消</AlertDialogCancel>
-              <Button
-                type="button"
-                variant="destructive"
-                pending={busy}
-                onClick={() => (hold ? setStep("hold") : void commit())}
-              >
-                {hold ? `繼續${verb}` : confirmLabel}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground hover:text-foreground"
-                disabled={slow}
-                onClick={() => !busy && setStep("review")}
-              >
-                返回
-              </Button>
-              <HoldButton
-                status={phase}
-                describedBy="deletion-review-description"
-                reduced={reduced}
-                onEarlyRelease={() => setEarly(true)}
-                onConfirm={() => void commit()}
-              />
-            </>
-          )}
-        </AlertDialogFooter>
+          </AlertDialogFooter>
+        </OverlayContent>
       </AlertDialogContent>
     </AlertDialog>
   );

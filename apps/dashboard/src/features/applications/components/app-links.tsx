@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { isApplicationRole } from "@/lib/roles";
 import { ArrowDown, ArrowUp, Link2, Plus, Shapes, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -106,47 +107,50 @@ export function AppLinks({ app, busy, run }: { app: AdminApp; busy: boolean; run
           setEditing(undefined);
         }}
       />
-      {picking && (
-        <IconPicker
-          key={picking.id}
-          open
-          onOpenChange={(next) => {
-            if (next) return;
-            // Back to the link's sheet, as it is now.
-            const link = links.find((item) => item.id === picking.id);
-            setPicking(null);
-            if (link) open(link);
-          }}
-          title="連結圖示"
-          name={picking.label}
-          preview="link"
-          current={{ source: linkIconSource(app.id, picking), preset: picking.iconPreset }}
-          busy={busy}
-          onPreset={(choice) =>
-            run(
-              () => applyIconPreset({ appId: app.id, linkId: picking.id }, choice, picking.iconId),
-              "圖示已更新",
-              "圖示沒有套用，請再試一次。",
-            )
-          }
-          onUpload={(file) =>
-            run(
-              () => uploadIcon({ appId: app.id, linkId: picking.id }, file, picking.iconId),
-              "圖示已更新",
-              "圖示上傳失敗。",
-            )
-          }
-          onRemove={() =>
-            picking.iconId
-              ? run(
-                  () => removeIcon({ appId: app.id, linkId: picking.id }, picking.iconId!),
-                  "圖示已移除",
-                  "暫時無法移除圖示。",
-                )
-              : Promise.resolve(false)
-          }
-        />
-      )}
+      <OverlaySession value={picking}>
+        {(picking, control) => (
+          <IconPicker
+            key={picking.id}
+            {...control}
+            onOpenChange={(next) => {
+              if (next) return;
+              // Back to the link's sheet, as it is now.
+              const link = links.find((item) => item.id === picking.id);
+              setPicking(null);
+              if (link) open(link);
+            }}
+            title="連結圖示"
+            name={picking.label}
+            preview="link"
+            current={{ source: linkIconSource(app.id, picking), preset: picking.iconPreset }}
+            busy={busy}
+            onPreset={(choice) =>
+              run(
+                () =>
+                  applyIconPreset({ appId: app.id, linkId: picking.id }, choice, picking.iconId),
+                "圖示已更新",
+                "圖示沒有套用，請再試一次。",
+              )
+            }
+            onUpload={(file) =>
+              run(
+                () => uploadIcon({ appId: app.id, linkId: picking.id }, file, picking.iconId),
+                "圖示已更新",
+                "圖示上傳失敗。",
+              )
+            }
+            onRemove={() =>
+              picking.iconId
+                ? run(
+                    () => removeIcon({ appId: app.id, linkId: picking.id }, picking.iconId!),
+                    "圖示已移除",
+                    "暫時無法移除圖示。",
+                  )
+                : Promise.resolve(false)
+            }
+          />
+        )}
+      </OverlaySession>
     </InsetGroup>
   );
 }

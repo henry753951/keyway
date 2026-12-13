@@ -1,3 +1,4 @@
+import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { Globe, KeyRound, KeySquare, Lock, Plus, Route as RouteIcon, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -231,40 +232,46 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
         </li>
       </InsetGroup>
 
-      {editing && editing !== "header" && (
-        <RuleSheet
-          key={editing.rule.key}
-          rule={editing.rule}
-          isNew={editing.isNew}
-          audienceChoice={bothAudiences}
-          busy={busy}
-          error={error}
-          onClose={() => setEditing(null)}
-          onSave={(next) =>
-            submit({
-              rules: editing.isNew
-                ? [...rules, next]
-                : rules.map((rule) => (rule.key === next.key ? next : rule)),
-              tokenHeader: route.tokenHeader,
-            })
-          }
-          onDelete={() =>
-            void save({
-              rules: rules.filter((rule) => rule.key !== editing.rule.key),
-              tokenHeader: route.tokenHeader,
-            })
-          }
-        />
-      )}
-      {editing === "header" && (
-        <HeaderSheet
-          header={route.tokenHeader}
-          busy={busy}
-          error={error}
-          onClose={() => setEditing(null)}
-          onSave={(tokenHeader) => void save({ rules, tokenHeader })}
-        />
-      )}
+      <OverlaySession value={editing === "header" ? null : editing}>
+        {(editing, control) => (
+          <RuleSheet
+            control={control}
+            key={editing.rule.key}
+            rule={editing.rule}
+            isNew={editing.isNew}
+            audienceChoice={bothAudiences}
+            busy={busy}
+            error={error}
+            onClose={() => setEditing(null)}
+            onSave={(next) =>
+              submit({
+                rules: editing.isNew
+                  ? [...rules, next]
+                  : rules.map((rule) => (rule.key === next.key ? next : rule)),
+                tokenHeader: route.tokenHeader,
+              })
+            }
+            onDelete={() =>
+              void save({
+                rules: rules.filter((rule) => rule.key !== editing.rule.key),
+                tokenHeader: route.tokenHeader,
+              })
+            }
+          />
+        )}
+      </OverlaySession>
+      <OverlaySession value={editing === "header" ? true : null}>
+        {(_, control) => (
+          <HeaderSheet
+            control={control}
+            header={route.tokenHeader}
+            busy={busy}
+            error={error}
+            onClose={() => setEditing(null)}
+            onSave={(tokenHeader) => void save({ rules, tokenHeader })}
+          />
+        )}
+      </OverlaySession>
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(value) => !value && setConfirm(null)}
@@ -285,6 +292,7 @@ export function RulesView({ route, reload }: { route: AppRoute; reload: () => vo
 
 /** One rule: its path, how it is opened, and for which methods. */
 function RuleSheet({
+  control,
   rule,
   isNew,
   audienceChoice,
@@ -294,6 +302,7 @@ function RuleSheet({
   onSave,
   onDelete,
 }: {
+  control: OverlayControl;
   rule: DraftRule;
   isNew: boolean;
   audienceChoice: boolean;
@@ -309,7 +318,7 @@ function RuleSheet({
   const update = (patch: Partial<DraftRule>) => setDraft((current) => ({ ...current, ...patch }));
   return (
     <EditSheet
-      open
+      {...control}
       onOpenChange={(open) => !open && onClose()}
       title={isNew ? "新增規則" : "規則"}
       submitLabel={isNew ? "新增" : "儲存"}
@@ -382,12 +391,14 @@ function RuleSheet({
 
 /** Where tools put their access token: the standard Bearer header, or a custom one. */
 function HeaderSheet({
+  control,
   header,
   busy,
   error,
   onClose,
   onSave,
 }: {
+  control: OverlayControl;
   header: string | null;
   busy: boolean;
   error: string;
@@ -399,7 +410,7 @@ function HeaderSheet({
   const next = custom && name.trim() ? name.trim() : null;
   return (
     <EditSheet
-      open
+      {...control}
       onOpenChange={(open) => !open && onClose()}
       title="權杖標頭"
       info="閘道驗證後會拿掉權杖，應用收不到。"

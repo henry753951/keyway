@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { useQuery } from "@tanstack/react-query";
 import { Globe } from "lucide-react";
 import { useState } from "react";
@@ -27,18 +28,20 @@ export function PersonalPrefixRow({ userId }: { userId?: string }) {
   return (
     <>
       {userId ? <InsetGroup caption="應用網址">{row}</InsetGroup> : row}
-      {open && (
-        <PrefixEditor
-          open
-          prefix={prefix.prefix}
-          suffix={suffix}
-          {...(userId ? { userId } : {})}
-          onClose={() => setOpen(false)}
-          onChanged={async () => {
-            await query.refetch();
-          }}
-        />
-      )}
+      <OverlaySession value={open ? true : null}>
+        {(_, control) => (
+          <PrefixEditor
+            {...control}
+            prefix={prefix.prefix}
+            suffix={suffix}
+            {...(userId ? { userId } : {})}
+            onClose={() => setOpen(false)}
+            onChanged={async () => {
+              await query.refetch();
+            }}
+          />
+        )}
+      </OverlaySession>
     </>
   );
 }

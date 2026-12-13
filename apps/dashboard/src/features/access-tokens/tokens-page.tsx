@@ -6,7 +6,7 @@ import { ListToolbar } from "@/components/list-toolbar";
 import { EmptyState, NavButton, Notice, PageHeader, RefreshButton } from "@/components/page-layout";
 import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
-import { Rows } from "@/components/rows";
+import { Section } from "@/ui/list";
 import { Group } from "@/components/settings-page";
 import { TabIntro } from "@/components/tab-intro";
 import { Button } from "@/components/ui/button";
@@ -559,7 +559,7 @@ function TokenList({
               title={`API 權杖 · ${apiLive.length}`}
               info="以擁有者的身分呼叫 Keyway API，只能做建立時勾選的事，沒有管理員權限。"
             >
-              <Rows label="使用中的 API 權杖">{apiRows(apiLive)}</Rows>
+              <Section label="使用中的 API 權杖">{apiRows(apiLive)}</Section>
             </Group>
           )}
           {live.length > 0 && (
@@ -567,15 +567,15 @@ function TokenList({
               title={`路由存取權杖 · ${live.length}`}
               info="通過應用的登入保護；每個權杖只能呼叫它列出的應用。"
             >
-              <Rows label="使用中的路由存取權杖">{rows(live)}</Rows>
+              <Section label="使用中的路由存取權杖">{rows(live)}</Section>
             </Group>
           )}
           {apiGone.length + gone.length > 0 && (
             <Group title={`已失效 · ${apiGone.length + gone.length}`}>
-              <Rows label="已失效的權杖">
+              <Section label="已失效的權杖">
                 {apiRows(apiGone)}
                 {rows(gone)}
-              </Rows>
+              </Section>
             </Group>
           )}
         </>

@@ -283,9 +283,11 @@ export function MoreSheet({
             <SheetClose
               aria-label="關閉"
               data-tour="sheet-close"
-              className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-inset"
             >
-              <X className="size-4" aria-hidden />
+              <span className="grid size-9 place-items-center rounded-full bg-muted">
+                <X className="size-4" aria-hidden />
+              </span>
             </SheetClose>
           )}
         </div>

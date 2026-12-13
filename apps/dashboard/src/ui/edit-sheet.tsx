@@ -1,3 +1,4 @@
+import { OverlayContent } from "./overlay-session.js";
 import { useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { InfoTip } from "./info-tip.js";
 import { Button } from "./button.js";
@@ -36,6 +37,7 @@ export function useSheetSide(): "center" | "bottom" {
 export function EditSheet({
   open,
   onOpenChange,
+  onAfterClose,
   title,
   info,
   description,
@@ -50,6 +52,7 @@ export function EditSheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onAfterClose?: () => void;
   title: string;
   info?: ReactNode;
   description?: ReactNode;
@@ -73,67 +76,70 @@ export function EditSheet({
   return (
     <Sheet open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <SheetContent
+        onCloseAutoFocus={() => onAfterClose?.()}
         side={side}
         data-tour={tour}
         onInteractOutside={(event) => event.preventDefault()}
         className="gap-0"
       >
-        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-          <SheetHeader className="gap-1 px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
-            {side === "bottom" && (
-              <span
-                aria-hidden
-                className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-muted"
-              />
-            )}
-            <SheetTitle className="pr-10 text-[19px] leading-snug">
-              {title}
-              {info && <InfoTip label={title}>{info}</InfoTip>}
-            </SheetTitle>
-            {description ? (
-              <SheetDescription className="pr-10">{description}</SheetDescription>
-            ) : (
-              <SheetDescription className="sr-only">{title}</SheetDescription>
-            )}
-          </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 sm:px-6">
-            {children}
-          </div>
-          {(submitLabel || footer || error) && (
-            <SheetFooter className="gap-3 px-5 pt-2 pb-4 sm:px-6 sm:pb-5">
-              {error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
+        <OverlayContent open={open}>
+          <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <SheetHeader className="gap-1 px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
+              {side === "bottom" && (
+                <span
+                  aria-hidden
+                  className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-muted"
+                />
               )}
-              {footer ?? (
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-11 rounded-full"
-                    disabled={slow}
-                    onClick={() => {
-                      if (!busy) onOpenChange(false);
-                    }}
-                  >
-                    取消
-                  </Button>
-                  {submitLabel && (
+              <SheetTitle className="pr-10 text-[19px] leading-snug">
+                {title}
+                {info && <InfoTip label={title}>{info}</InfoTip>}
+              </SheetTitle>
+              {description ? (
+                <SheetDescription className="pr-10">{description}</SheetDescription>
+              ) : (
+                <SheetDescription className="sr-only">{title}</SheetDescription>
+              )}
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 sm:px-6">
+              {children}
+            </div>
+            {(submitLabel || footer || error) && (
+              <SheetFooter className="gap-3 px-5 pt-2 pb-4 sm:px-6 sm:pb-5">
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                {footer ?? (
+                  <div className="flex items-center justify-end gap-2">
                     <Button
-                      type="submit"
-                      className="h-11 min-w-28 rounded-full"
-                      pending={busy}
-                      disabled={disabled}
+                      type="button"
+                      variant="ghost"
+                      className="h-11 rounded-full"
+                      disabled={slow}
+                      onClick={() => {
+                        if (!busy) onOpenChange(false);
+                      }}
                     >
-                      {submitLabel}
+                      取消
                     </Button>
-                  )}
-                </div>
-              )}
-            </SheetFooter>
-          )}
-        </form>
+                    {submitLabel && (
+                      <Button
+                        type="submit"
+                        className="h-11 min-w-28 rounded-full"
+                        pending={busy}
+                        disabled={disabled}
+                      >
+                        {submitLabel}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </SheetFooter>
+            )}
+          </form>
+        </OverlayContent>
       </SheetContent>
     </Sheet>
   );

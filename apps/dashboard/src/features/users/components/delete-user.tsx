@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { useQuery } from "@tanstack/react-query";
 import { UserMinus, ClipboardCheck } from "lucide-react";
 import { useState } from "react";
@@ -68,26 +69,27 @@ export function DeleteUser({ user, onDeleted }: { user: AdminUser; onDeleted: ()
         busy={loading}
         onClick={() => void open()}
       />
-      {preview &&
-        (blocked ? (
-          <>
-            <ValueRow
-              label="暫時無法刪除"
-              value={
-                preview.self
-                  ? messages.cannot_delete_self
-                  : preview.lastAdmin
-                    ? messages.last_admin
-                    : messages.apps_owned
-              }
-            />
-            {preview.apps.map((app) => (
-              <ValueRow key={app.id} label="待移轉" value={app.name} />
-            ))}
-          </>
-        ) : (
+      {preview && blocked && (
+        <>
+          <ValueRow
+            label="暫時無法刪除"
+            value={
+              preview.self
+                ? messages.cannot_delete_self
+                : preview.lastAdmin
+                  ? messages.last_admin
+                  : messages.apps_owned
+            }
+          />
+          {preview.apps.map((app) => (
+            <ValueRow key={app.id} label="待移轉" value={app.name} />
+          ))}
+        </>
+      )}
+      <OverlaySession value={blocked ? null : preview}>
+        {(preview, control) => (
           <DeletionReview
-            open
+            {...control}
             onOpenChange={(next) => !next && setPreview(null)}
             title={`刪除「${preview.user.displayName}」？`}
             {...userDeletionLines(preview)}
@@ -100,7 +102,8 @@ export function DeleteUser({ user, onDeleted }: { user: AdminUser; onDeleted: ()
               外部服務的帳號與資料會保留，請另行檢查存取權限。
             </p>
           </DeletionReview>
-        ))}
+        )}
+      </OverlaySession>
     </Section>
   );
 }

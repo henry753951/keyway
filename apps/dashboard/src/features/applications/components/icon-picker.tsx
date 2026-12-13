@@ -30,6 +30,7 @@ const MAX_UPLOAD = 2 * 1024 * 1024;
  */
 export function IconPicker({
   open,
+  onAfterClose,
   onOpenChange,
   title,
   name,
@@ -41,6 +42,7 @@ export function IconPicker({
   onRemove,
 }: {
   open: boolean;
+  onAfterClose?: () => void;
   onOpenChange: (open: boolean) => void;
   title: string;
   /** The app's or link's name, for the preview. */
@@ -73,6 +75,7 @@ export function IconPicker({
   return (
     <EditSheet
       open={open}
+      onAfterClose={onAfterClose}
       onOpenChange={onOpenChange}
       title={title}
       info={

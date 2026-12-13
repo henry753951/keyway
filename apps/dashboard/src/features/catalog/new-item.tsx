@@ -58,7 +58,7 @@ export function NewItemChooser({
             {blocked ? (
               <div
                 aria-disabled
-                className="flex min-h-18 items-center gap-3.5 rounded-2xl bg-card/60 px-4 py-3.5 text-muted-foreground"
+                className="flex min-h-18 items-center gap-3.5 group-surface bg-card/60 px-4 py-3.5 text-muted-foreground"
               >
                 <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-muted text-muted-foreground [&_svg]:size-6">
                   <meta.icon aria-hidden />
@@ -72,7 +72,7 @@ export function NewItemChooser({
               <a
                 href={hrefOf(kind)}
                 onClick={(event) => open(event, kind)}
-                className="group flex min-h-18 items-center gap-3.5 rounded-2xl bg-card px-4 py-3.5 transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="group flex min-h-18 items-center gap-3.5 group-surface bg-card px-4 py-3.5 transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
                 {body}
                 <ChevronRight

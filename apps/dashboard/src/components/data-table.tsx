@@ -86,7 +86,7 @@ export function DataTable({
           aria-label={label}
           aria-colcount={columns.length}
           aria-busy={busy || undefined}
-          className={cn("@2xl:overflow-clip @2xl:rounded-2xl @2xl:bg-card", className)}
+          className={cn("@2xl:overflow-clip @2xl:group-surface @2xl:bg-card", className)}
         >
           <div
             role="rowgroup"
@@ -124,7 +124,7 @@ export function DataTableGroup({ label, children }: { label?: string; children: 
   return (
     <div role="rowgroup" className="@max-2xl:mb-6 @max-2xl:last:mb-0">
       {label && <DataTableHeading label={label} />}
-      <div role="none" className="@max-2xl:overflow-clip @max-2xl:rounded-2xl @max-2xl:bg-card">
+      <div role="none" className="@max-2xl:overflow-clip @max-2xl:group-surface @max-2xl:bg-card">
         {children}
       </div>
     </div>
@@ -310,7 +310,7 @@ export function DataTableVirtualRows<T>({
     <div
       ref={body}
       role="rowgroup"
-      className="@max-2xl:overflow-clip @max-2xl:rounded-2xl @max-2xl:bg-card"
+      className="@max-2xl:overflow-clip @max-2xl:group-surface @max-2xl:bg-card"
     >
       {before > 0 && <div aria-hidden style={{ height: before }} />}
       {visible.map((row) => {

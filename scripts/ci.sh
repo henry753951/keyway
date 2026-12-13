@@ -13,6 +13,7 @@ bun install --frozen-lockfile
 bun run db:generate
 bun run check
 bun run build
+bun apps/dashboard/test/shared-surfaces.ts
 bun run test:integration
 for version in v3.7.13 v3.6.10; do
   GATEWAY_E2E_TRAEFIK_IMAGE="traefik:$version" bun run test:e2e

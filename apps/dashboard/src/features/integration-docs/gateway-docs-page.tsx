@@ -61,7 +61,7 @@ function Reference({
   extra?: string;
 }) {
   return (
-    <dl aria-label={label} className="divide-y divide-border overflow-hidden rounded-2xl bg-card">
+    <dl aria-label={label} className="divide-y divide-border overflow-hidden group-surface bg-card">
       {rows.map((row) => (
         <div
           key={row.name}

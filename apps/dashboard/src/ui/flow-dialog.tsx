@@ -1,3 +1,4 @@
+import { OverlayContent } from "./overlay-session.js";
 import { XIcon } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import {
@@ -5,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  memo,
   useMemo,
   useRef,
   useState,
@@ -129,7 +129,7 @@ export function FlowDialog({
           content.current?.focus({ preventScroll: true });
         }}
       >
-        <FlowStep open={open}>
+        <OverlayContent open={open}>
           <header className="relative flex min-h-14 shrink-0 items-center gap-1 pt-3 pr-3 pb-2 pl-5 sm:pt-4 sm:pr-4 sm:pl-6">
             {/* The grab handle of a phone's sheet. */}
             <span
@@ -192,7 +192,7 @@ export function FlowDialog({
             ref={setFooter}
             className="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] empty:hidden sm:px-6 sm:pb-5"
           />
-        </FlowStep>
+        </OverlayContent>
       </DialogContent>
       <ConfirmDialog
         open={pending !== null}
@@ -222,12 +222,3 @@ export function FlowFooter({ children }: { children: ReactNode }) {
   if (!flow) return children;
   return flow.footer ? createPortal(children, flow.footer) : null;
 }
-
-// Route changes can clear the form immediately. Keep its last committed content
-// until Radix unmounts the surface, including when a close is interrupted.
-const FlowStep = memo(
-  function FlowStep({ children }: { open: boolean; children: ReactNode }) {
-    return <>{children}</>;
-  },
-  (_, next) => !next.open,
-);

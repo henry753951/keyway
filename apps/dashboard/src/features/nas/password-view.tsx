@@ -251,7 +251,7 @@ function AppliedView({
         </m.div>
       </div>
       <m.div {...reveal(0.6)}>
-        <ul className="overflow-hidden rounded-2xl bg-card py-1">
+        <ul className="overflow-hidden group-surface bg-card py-1">
           <CopyLine label="使用者名稱" value={applied.username} />
           <CopyLine label="SMB 密碼" value={applied.password} />
         </ul>
@@ -363,7 +363,7 @@ function ManualPassword({
 
   return (
     <form onSubmit={submit} className="mt-8">
-      <div className="overflow-hidden rounded-2xl bg-card focus-within:ring-2 focus-within:ring-ring/40">
+      <div className="overflow-hidden group-surface bg-card focus-within:ring-2 focus-within:ring-ring/40">
         <div className="flex items-center justify-between px-4 pt-3">
           <label htmlFor="nas-password" className="text-[12px] text-muted-foreground">
             自訂密碼

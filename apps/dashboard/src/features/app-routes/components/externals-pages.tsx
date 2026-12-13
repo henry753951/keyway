@@ -1,3 +1,4 @@
+import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AtSign,
@@ -297,28 +298,33 @@ export function PatternsPage({ route }: PageProps) {
           {rows("DENY")}
         </Section>
       )}
-      {adding && (
-        <PatternSheet
-          onClose={() => setAdding(false)}
-          onAdd={async (input) => {
-            try {
-              set(await addPattern(route.id, input));
-              setAdding(false);
-              return null;
-            } catch (error) {
-              return failure(error, "暫時無法新增。");
-            }
-          }}
-        />
-      )}
+      <OverlaySession value={adding ? true : null}>
+        {(_, control) => (
+          <PatternSheet
+            control={control}
+            onClose={() => setAdding(false)}
+            onAdd={async (input) => {
+              try {
+                set(await addPattern(route.id, input));
+                setAdding(false);
+                return null;
+              } catch (error) {
+                return failure(error, "暫時無法新增。");
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
     </PageState>
   );
 }
 
 function PatternSheet({
+  control,
   onClose,
   onAdd,
 }: {
+  control: OverlayControl;
   onClose: () => void;
   onAdd: (input: { effect: "ALLOW" | "DENY"; pattern: string }) => Promise<string | null>;
 }) {
@@ -338,7 +344,7 @@ function PatternSheet({
   return (
     <>
       <EditSheet
-        open
+        {...control}
         onOpenChange={(open) => !open && onClose()}
         title="新增規則"
         submitLabel="新增"
@@ -468,36 +474,41 @@ export function GuestsPage({
           }
         </GroupState>
       </Section>
-      {adding && (
-        <AddGuestsSheet
-          onClose={() => setAdding(false)}
-          onAdd={async (input) => {
-            try {
-              const result = await addGuests(route.id, input);
-              const parts = [
-                result.added.length ? `已新增 ${result.added.length} 位` : null,
-                result.existing.length ? `${result.existing.length} 位已在名單` : null,
-                result.members.length ? `${result.members.length} 位是成員` : null,
-                result.invalid.length ? `${result.invalid.length} 個無效` : null,
-              ].filter(Boolean);
-              toast.success(parts.join("，") || "沒有新的訪客");
-              setAdding(false);
-              void guests.refetch();
-              return null;
-            } catch (error) {
-              return failure(error, "暫時無法新增。");
-            }
-          }}
-        />
-      )}
+      <OverlaySession value={adding ? true : null}>
+        {(_, control) => (
+          <AddGuestsSheet
+            control={control}
+            onClose={() => setAdding(false)}
+            onAdd={async (input) => {
+              try {
+                const result = await addGuests(route.id, input);
+                const parts = [
+                  result.added.length ? `已新增 ${result.added.length} 位` : null,
+                  result.existing.length ? `${result.existing.length} 位已在名單` : null,
+                  result.members.length ? `${result.members.length} 位是成員` : null,
+                  result.invalid.length ? `${result.invalid.length} 個無效` : null,
+                ].filter(Boolean);
+                toast.success(parts.join("，") || "沒有新的訪客");
+                setAdding(false);
+                void guests.refetch();
+                return null;
+              } catch (error) {
+                return failure(error, "暫時無法新增。");
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
     </>
   );
 }
 
 function AddGuestsSheet({
+  control,
   onClose,
   onAdd,
 }: {
+  control: OverlayControl;
   onClose: () => void;
   onAdd: (input: {
     emails: string[];
@@ -516,7 +527,7 @@ function AddGuestsSheet({
     .filter(Boolean);
   return (
     <EditSheet
-      open
+      {...control}
       tour="externals-sheet"
       onOpenChange={(open) => !open && onClose()}
       title="新增或邀請"
@@ -671,29 +682,34 @@ export function GuestPage({
           confirm === "revoke" ? act("revoke", "已撤銷") : act("delete", "已從名單移除")
         }
       />
-      {expiry && (
-        <ExpirySheet
-          onClose={() => setExpiry(false)}
-          onSave={async (expiresAt) => {
-            try {
-              await updateGuest(route.id, grantId, { expiresAt });
-              setExpiry(false);
-              void guests.refetch();
-              return null;
-            } catch (error) {
-              return failure(error, "暫時無法儲存。");
-            }
-          }}
-        />
-      )}
+      <OverlaySession value={expiry ? true : null}>
+        {(_, control) => (
+          <ExpirySheet
+            control={control}
+            onClose={() => setExpiry(false)}
+            onSave={async (expiresAt) => {
+              try {
+                await updateGuest(route.id, grantId, { expiresAt });
+                setExpiry(false);
+                void guests.refetch();
+                return null;
+              } catch (error) {
+                return failure(error, "暫時無法儲存。");
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
     </PageState>
   );
 }
 
 function ExpirySheet({
+  control,
   onClose,
   onSave,
 }: {
+  control: OverlayControl;
   onClose: () => void;
   onSave: (expiresAt: string | null) => Promise<string | null>;
 }) {
@@ -702,7 +718,7 @@ function ExpirySheet({
   const [error, setError] = useState("");
   return (
     <EditSheet
-      open
+      {...control}
       onOpenChange={(open) => !open && onClose()}
       title="期限"
       submitLabel="儲存"
