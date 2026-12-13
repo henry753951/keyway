@@ -17,6 +17,8 @@ COPY apps/api/src/ ./apps/api/src/
 COPY apps/dashboard/src/ ./apps/dashboard/src/
 COPY apps/dashboard/public/ ./apps/dashboard/public/
 COPY apps/dashboard/index.html apps/dashboard/tsconfig.json apps/dashboard/vite.config.ts ./apps/dashboard/
+ARG VITE_OIDC_ISSUER_ORIGIN
+ARG VITE_SAML_ISSUER_ORIGIN
 ARG VITE_KEYWAY_SOURCE_URL=https://github.com/henry753951/keyway
 RUN bun run db:generate && bun run build
 

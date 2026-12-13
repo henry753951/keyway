@@ -9,7 +9,7 @@ Dependencies are declared here and locked in the workspace root `bun.lock`. From
 - `bun run dev --port 5174`: Vite dev server. It proxies `/api` to `http://127.0.0.1:3001`; set the API's `PUBLIC_ORIGIN` to `http://localhost:5174` so origin checks match.
 - `bun run build`, `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run test`.
 
-`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) a sign-in may continue to. The default Compose deployment uses the dashboard's own origin. If your issuers use separate origins, supply the corresponding public origins at Vite build time. Values embedded in a browser build are public.
+`.env.development` holds the local, non-secret issuer origins (`VITE_OIDC_ISSUER_ORIGIN`, `VITE_SAML_ISSUER_ORIGIN`) a sign-in may continue to. Without build-time overrides the browser uses its own origin for OIDC and the OIDC origin for SAML. For a split deployment set the corresponding public issuer origins as Docker build arguments or Vite environment variables. Only recognized continuation routes on those origins are accepted. Values embedded in a browser build are public.
 
 ## Structure
 
