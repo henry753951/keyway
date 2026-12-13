@@ -16,6 +16,25 @@ All OIDC clients use Authorization Code. PKCE S256 is enabled by default and str
 
 For Synology DSM, use the callback shown by its own SSO settings. DSM 7.3 rejects the deprecated `/webman/login.cgi` callback; configure the DSM origin itself (for example `https://nas.example.com/`) and verify the actual authorization request. DSM's own OIDC client may omit PKCE, which is why the per-client PKCE exception exists. The NAS client is managed from the NAS page rather than this panel; see [Synology DSM integration](NAS-DSM.md). Keep ordinary DSM login available during rollout.
 
+### Clients that read email from the ID token
+
+By default a code flow client reads email from UserInfo. If a relying party requires
+verified email directly in its signed ID token, set the private deployment variable
+`OIDC_ID_TOKEN_EMAIL_JSON` on all replicas. For example:
+
+```json
+[{"applicationId":"99c40dbe-a71b-4408-971f-35ce30da4e19","clientId":"example-client"}]
+```
+
+Use an operator-managed application with an explicit client scope containing
+`email`. Both identifiers must match the same entry. The current token request
+must have the granted `email` scope, and the account's current email must be
+verified. Only then are `email` and `email_verified: true` added. An unverified
+address, a changed binding, a transfer to a member or team, or a NAS-bound
+application gets no additional claims. Existing UserInfo behavior is unchanged.
+Removing the entry stops future inclusion. Already issued tokens remain valid
+until expiry. Treat the signed token as personal data and keep it out of logs.
+
 ## SAML
 
 1. Export the relying party's SP metadata XML and import it when registering the application.

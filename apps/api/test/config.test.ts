@@ -524,3 +524,19 @@ test("release identifier is optional, bounded and safe for the version response"
     assert.throws(() => readConfig({ ...base, KEYWAY_VERSION: value }));
   }
 });
+
+test("ID token email accepts only explicit unique application and client pairs", () => {
+  const entry = { applicationId: "99c40dbe-a71b-4408-971f-35ce30da4e19", clientId: "app-client" };
+  const parse = (value: string) =>
+    readConfig({ ...base, ...oidc, OIDC_ID_TOKEN_EMAIL_JSON: value });
+  assert.equal(readConfig({ ...base, ...oidc }).OIDC_ID_TOKEN_EMAIL_JSON, undefined);
+  assert.deepEqual(parse(JSON.stringify([entry])).OIDC_ID_TOKEN_EMAIL_JSON, [entry]);
+  for (const invalid of [
+    "{",
+    JSON.stringify([{ clientId: entry.clientId }]),
+    JSON.stringify([{ ...entry, roles: ["admin"] }]),
+    JSON.stringify([entry, { ...entry, clientId: "another-client" }]),
+    JSON.stringify([entry, { ...entry, applicationId: "a7249b49-9f5f-4467-9561-70b0939ca789" }]),
+  ])
+    assert.throws(() => parse(invalid), /OIDC_ID_TOKEN_EMAIL_JSON/);
+});

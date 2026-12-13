@@ -285,6 +285,33 @@ const identityProviderSchema = z
       })
       .pipe(accountMappings)
       .optional(),
+    OIDC_ID_TOKEN_EMAIL_JSON: z
+      .string()
+      .transform((value, ctx): unknown => {
+        try {
+          return JSON.parse(value);
+        } catch {
+          ctx.addIssue({ code: "custom", message: "Invalid OIDC ID token email JSON" });
+          return z.NEVER;
+        }
+      })
+      .pipe(
+        z
+          .array(
+            z.strictObject({
+              applicationId: z.uuid(),
+              clientId: z.string().trim().min(1).max(256),
+            }),
+          )
+          .max(256)
+          .refine(
+            (rows) =>
+              new Set(rows.map((r) => r.applicationId.toLowerCase())).size === rows.length &&
+              new Set(rows.map((r) => r.clientId)).size === rows.length,
+            "Duplicate application or client in ID token email settings",
+          ),
+      )
+      .optional(),
     OIDC_CLIENTS_JSON: z.string().optional(),
     SAML_ISSUER: z.string().url().optional(),
     SAML_PORT: port(3003),
