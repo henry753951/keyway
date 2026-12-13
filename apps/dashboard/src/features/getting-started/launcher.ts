@@ -56,10 +56,9 @@ const settleMs = 1200;
  * while it is open closes it, and it does not count as shown.
  */
 export function useGettingStartedLauncher(setup: GettingStarted, blocked: boolean) {
-  const due =
-    setup.onboarding?.show === true &&
-    !setup.open &&
-    shouldAutoOpen(setup.progress, setup.memory, false);
+  // Account-wide progress cannot tell us whether this browser is installed or has push.
+  // Keep automatic setup scoped to the current account on this device.
+  const due = !setup.open && shouldAutoOpen(setup.progress, setup.memory, false);
   const busy = useScreenBusy(due);
   const ready = due && !blocked && !busy;
   useEffect(() => {

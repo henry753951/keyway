@@ -21,7 +21,8 @@ import {memoryKey} from ${source("features/getting-started/model.ts")};
 import {TooltipProvider} from ${source("ui/tooltip.tsx")};
 
 const userId="11111111-1111-4111-8111-111111111111";
-const progress={version:3,outcome:null,show:true,github:{organization:"example-org",invites:true},appRouteSuffix:null,appRouteInternalSuffix:null};
+const priorDevice=window.innerWidth===820;
+const progress={version:3,outcome:priorDevice?"completed":null,show:!priorDevice,github:{organization:"example-org",invites:true},appRouteSuffix:null,appRouteInternalSuffix:null};
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:30000}}});
 let destination="",writes=0;
 const root=createRoot(document.getElementById("root"));
@@ -75,7 +76,7 @@ try{
  endTour();clearTour();
  await wait(()=>button("7 天內不再顯示"),"missing setup callout");
  button("7 天內不再顯示").click();
- await wait(()=>writes===1&&!button("7 天內不再顯示"),"snooze not saved");
+ await wait(()=>writes===(priorDevice?0:1)&&!button("7 天內不再顯示"),"snooze not saved");
  setTourContext({roles:[],navigate:()=>{throw Error("unavailable tour")}});openGettingStarted();
  await wait(()=>document.querySelector("[role=dialog]"),"account menu reopen");
  await wait(()=>!button("看看怎麼用"),"unavailable tours shown");
