@@ -434,3 +434,9 @@ printf '%s' "$JWS" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
 - 金鑰儲存在 `GatewayIdentityKey`：只有公開 JWK 與以 `GATEWAY_AGENT_TOKEN` 衍生金鑰（HKDF-SHA256 → AES-256-GCM，`kid` 為附加驗證資料）封裝的私鑰；Keyway 不保存明文私鑰。更換 agent token 會自動換新金鑰。
 - 手動輪替（在 API 容器內，使用 API 的環境變數）：`node apps/api/src/scripts/gateway-identity-key.ts rotate`（預先公開，10 分鐘後啟用）、`--now`（立即）、`--revoke-previous`（立即並移除舊金鑰）。`status` 列出金鑰。
 - 金鑰組由 API（3001）提供；`deploy/traefik/keyway.yaml` 的 `keyway-api` router 以精確路徑和較高的 priority 把它轉到 API，先於 OIDC 的 `/.well-known/`。
+
+## 逐站憑證與管理區
+
+閘道代理預設維持 `GATEWAY_TLS_MODE=wildcard`。只有逐站 HTTP-01 或 TLS-ALPN-01 的部署，可在代理設定 `GATEWAY_TLS_MODE=per-host`，並用 `GATEWAY_CERT_RESOLVER` 指向已設定的 Traefik resolver。WAN 會依實際主機名申請憑證，包括個人前綴。內網名稱須由部署者提供憑證。請先確認驗證流量可到達 resolver，並持久保存 ACME 狀態。憑證探測使用 `GATEWAY_TLS_PROBE`，以各站 SNI 驗證信任鏈和主機名。
+
+若管理區僅限管理員，將代理的 `GATEWAY_ADMIN_SUFFIX` 設為 API 的 `APP_ROUTE_INFRA_SUFFIX`，例如 `mgmt.example.com`。簽署設定中的管理區必須與代理一致。該區請使用 HTTPS 與「需要登入」。每次存取都要同時符合應用授權和目前的 admin 角色。公開路徑、訪客、權杖或其他存取模式無法替代管理員登入。此限制不會授予主機權限，也不會開放未核准的上游。
