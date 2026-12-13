@@ -86,7 +86,7 @@ export function TokenView({
                 <StatusText label={token.revokedAt ? "已撤銷" : "已過期"} tone="quiet" />
               )
             }
-            resourceId={{ value: token.prefix, label: "權杖前綴" }}
+            copyId={{ value: token.prefix, label: "權杖前綴" }}
           />
         }
       >

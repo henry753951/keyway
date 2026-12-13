@@ -113,7 +113,7 @@ export function ComposeView({
       <PageHeader
         breadcrumbs={crumbs}
         title={title}
-        description={
+        info={
           step === "review"
             ? "對象會在通知與公告看到它；推播依每個人的設定。"
             : editing

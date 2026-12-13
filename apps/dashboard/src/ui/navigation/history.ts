@@ -269,3 +269,10 @@ function subscribe(listener: () => void) {
 export function useNavigationMotion(): NavigationMotion {
   return useSyncExternalStore(subscribe, navigationMotion, navigationMotion);
 }
+export function rewriteUrl(url: string) {
+  window.history.replaceState(window.history.state, "", url);
+  // Before installNavigation (module evaluation) there is no stack yet: nothing to keep.
+  if (!installed) return;
+  stack[current.index] = here();
+  writeStack();
+}

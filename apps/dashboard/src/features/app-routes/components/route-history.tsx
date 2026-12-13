@@ -204,6 +204,7 @@ export function RouteHistory({
     <>
       {failed ? (
         <PageState
+          skeleton={<ListSkeleton rows={3} />}
           status="error"
           message={failed}
           onRetry={() => {

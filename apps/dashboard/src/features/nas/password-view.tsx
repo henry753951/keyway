@@ -147,7 +147,7 @@ export function PasswordView({
       <PageHeader
         breadcrumbs={crumbs}
         title="SMB 密碼"
-        description="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
+        info="只用於 SMB 掛載。設定後也能用 NAS 帳號與這組密碼直接登入 DSM，所以要和其他服務的密碼不同。"
       />
 
       {account.errorCode === "nas_password_result_unknown" && (

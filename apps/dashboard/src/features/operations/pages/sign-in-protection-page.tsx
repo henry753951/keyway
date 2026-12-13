@@ -58,7 +58,7 @@ export function SignInProtectionPage() {
       <PageHeader
         breadcrumbs={crumbs}
         title="登入防護"
-        description="擋下自動化的登入嘗試。封鎖會自動到期，信任網段不受影響。"
+        info="擋下自動化的登入嘗試。封鎖會自動到期，信任網段不受影響。"
         refreshing={resource.status === "ready" && resource.refreshing}
       />
       <PageState

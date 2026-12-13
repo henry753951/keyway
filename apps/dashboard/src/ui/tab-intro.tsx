@@ -29,12 +29,14 @@ export const SubPage = createContext<{ title: string; wide: boolean } | null>(nu
  * With neither an explanation nor an action, only a given `title` renders, for screen readers.
  */
 export function TabIntro({
-  info,
+  children,
+  info = children,
   actions,
   title,
   className,
 }: {
   /** An explanation, shown behind the ⓘ. */
+  children?: ReactNode;
   info?: ReactNode;
   actions?: ReactNode;
   /** The sub-page's name; by default the section's current sub-page. */

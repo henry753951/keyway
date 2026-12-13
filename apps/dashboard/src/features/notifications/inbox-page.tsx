@@ -215,7 +215,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           { label: "通知", href: "/notifications" },
         ]}
         title={archived ? "已封存" : "通知"}
-        description="帳號、安全與權限的變更，保留 30 天。"
+        info="帳號、安全與權限的變更，保留 30 天。"
         refreshing={list.status === "ready" && list.refreshing}
         actions={
           <>
@@ -297,7 +297,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
                   ? "沒有未讀通知"
                   : "這個類別沒有通知"
             }
-            description={
+            info={
               words.length > 0 && list.hasMore
                 ? "只搜尋已載入的通知；往下捲動會載入更早的。"
                 : undefined
@@ -316,7 +316,7 @@ export function InboxPage({ me, navigate }: { me: Me; navigate: (path: string) =
           <EmptyState
             icon={<BellOff />}
             title="目前沒有通知"
-            description="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
+            info="帳號、安全與權限的變更會出現在這裡，保留 30 天。"
           />
         )
       ) : (

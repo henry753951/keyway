@@ -1,3 +1,4 @@
+import { ListSkeleton } from "@/components/skeletons";
 import { RotationSection } from "@/features/access-tokens/rotation";
 import { previousDeadline, rotationNotice } from "@/features/access-tokens/rotation-model";
 import { useNow } from "@/hooks/use-now";
@@ -60,6 +61,7 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
       >
         {query.isPending || query.isError ? (
           <PageState
+            skeleton={<ListSkeleton rows={3} />}
             status={query.isError ? "error" : "loading"}
             onRetry={() => void query.refetch()}
           />

@@ -63,8 +63,8 @@ try {
     document.querySelector('a[href="#username"]').click();
     await wait(() => document.querySelector('[role="dialog"] input'));
     // One floating card: centred from 640 px, a bottom sheet on phones (the shared dialog surface).
-    const sheet = document.querySelector('[data-slot="dialog-content"]');
-    check(sheet.className.includes("dialog-surface"), "the editor must use the shared floating surface");
+    const sheet = document.querySelector('[data-slot="sheet-content"]');
+    check(matchMedia("(min-width: 640px)").matches ? sheet.classList.contains("sheet-center") : sheet.classList.contains("rounded-t-[28px]"), "the editor must use the shared floating surface");
     check(document.querySelectorAll("form").length === 1, "sheet must not nest forms");
   }
   await wait(() => document.querySelector("input"));
@@ -73,7 +73,7 @@ try {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "renamed");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await wait(() => !form.querySelector('button[type="submit"]').disabled);
-  const focus = account ? document.querySelector('[data-slot="dialog-title"]') : document.getElementById("stable-focus");
+  const focus = account ? document.querySelector('[data-slot="sheet-title"]') : document.getElementById("stable-focus");
   if (account) focus.tabIndex = -1;
   focus.focus();
   form.requestSubmit();

@@ -41,6 +41,7 @@ export type ToolbarChip = { label: string; onClear: () => void };
  */
 export function ListToolbar<S extends string = string>({
   search,
+  trailing,
   filters = [],
   sort,
   scopes,
@@ -49,6 +50,7 @@ export function ListToolbar<S extends string = string>({
   placement = "page",
   className,
 }: {
+  trailing?: ReactNode;
   search?: { value: string; onChange: (value: string) => void; placeholder: string };
   filters?: ToolbarFilter[];
   sort?: ToolbarSort;
@@ -91,9 +93,26 @@ export function ListToolbar<S extends string = string>({
       {/* The bar's backdrop spans the content area; its controls stay on the column. */}
       {placement === "page" && <Bleed />}
       {search ? (
-        <SearchField {...search} trailing={filter} />
+        <SearchField
+          {...search}
+          trailing={
+            trailing ? (
+              <>
+                {filter}
+                {trailing}
+              </>
+            ) : (
+              filter
+            )
+          }
+        />
       ) : (
-        filter && <div className="flex justify-end">{filter}</div>
+        (filter || trailing) && (
+          <div className="flex justify-end">
+            {filter}
+            {trailing}
+          </div>
+        )
       )}
       {scopes && (
         <Segmented

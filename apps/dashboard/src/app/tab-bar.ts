@@ -1,5 +1,6 @@
 import type { TabBar, TabBarUpdate } from "@/api/contract";
-import { holds, type ConsoleContext, type NavNode } from "./navigation";
+import { holds, type ConsoleContext, type NavGroup, type NavNode } from "./navigation";
+import { pickTabs, type TabItem } from "@/ui/tab-model";
 import type { RoutePath } from "./routes";
 
 /**
@@ -8,7 +9,7 @@ import type { RoutePath } from "./routes";
  * `tabPriority` (TabBar in the contract, so a list that drifts fails to compile).
  */
 export type TabId<C extends ConsoleContext = ConsoleContext> = TabBar[C][number];
-export const TAB_COUNT = 4;
+export { moveItem } from "@/ui/tab-model";
 
 /**
  * Every page that may be a tab, most important first. The default bar is the first four this
@@ -41,16 +42,26 @@ export const tabPriority: { [C in ConsoleContext]: TabId<C>[] } = {
   ],
 };
 
-export const isTabId = (context: ConsoleContext, path: string): path is TabId =>
-  (tabPriority[context] as string[]).includes(path);
+export function toTabItem(node: NavNode): TabItem {
+  return { id: node.path, href: node.path, label: node.short, title: node.label, icon: node.icon };
+}
 
-/** The pages of a context that may be tabs and that this person can open, in priority order. */
-export function eligibleTabs(context: ConsoleContext, nodes: readonly NavNode[]): NavNode[] {
-  const byPath = new Map(nodes.map((node) => [node.path as string, node]));
-  return tabPriority[context].flatMap((path) => {
-    const node = byPath.get(path);
-    return node ? [node] : [];
-  });
+/** Pinned pages are gone from More. Keep operations separate only when both lists have room. */
+export function moreGroups(
+  context: ConsoleContext,
+  groups: readonly NavGroup[],
+  tabs: readonly NavNode[],
+): NavGroup[] {
+  const pinned = new Set(tabs.map((node) => node.path));
+  const items = groups.flatMap((group) => group.items).filter((item) => !pinned.has(item.path));
+  if (context === "console") {
+    const ops = groups.find((group) => group.title === "維運");
+    const resources = items.filter((item) => !ops?.items.includes(item));
+    const operations = items.filter((item) => ops?.items.includes(item));
+    if (resources.length >= 3 && operations.length >= 3)
+      return [{ items: resources }, { title: ops?.title, items: operations }];
+  }
+  return items.length ? [{ items }] : [];
 }
 
 /**
@@ -62,41 +73,27 @@ export function tabNodes(
   chosen: readonly string[] | undefined,
   nodes: readonly NavNode[],
 ): NavNode[] {
-  const byPath = new Map(nodes.map((node) => [node.path as string, node]));
-  const order = [...(chosen ?? []), ...tabPriority[context]];
-  const tabs: NavNode[] = [];
-  for (const path of order) {
-    const node = byPath.get(path);
-    if (node && isTabId(context, path) && !tabs.includes(node)) tabs.push(node);
-    if (tabs.length === TAB_COUNT) break;
-  }
-  return tabs;
+  const items = nodes.map((node) => ({ ...toTabItem(node), node }));
+  return pickTabs(chosen?.length ? chosen : undefined, tabPriority[context], items).map(
+    (item) => item.node,
+  );
 }
+
+/** The request that stores `paths` (four tab IDs, or none for the default) for a context. */
+export function tabBarUpdate(context: ConsoleContext, paths: readonly string[]): TabBarUpdate {
+  return context === "console"
+    ? { context, tabs: tabPriority.console.filter((id) => paths.includes(id)).sort(byOrder(paths)) }
+    : {
+        context,
+        tabs: tabPriority.workspace.filter((id) => paths.includes(id)).sort(byOrder(paths)),
+      };
+}
+const byOrder = (paths: readonly string[]) => (a: string, b: string) =>
+  paths.indexOf(a) - paths.indexOf(b);
 
 /** The default order: the first four pages this person can open. */
 export const defaultTabs = (context: ConsoleContext, nodes: readonly NavNode[]): NavNode[] =>
   tabNodes(context, [], nodes);
-
-/**
- * Whether two lists of tabs name the same pages in the same order. Compared by path: navTree
- * builds new node objects on every render.
- */
-export const sameTabs = (a: readonly NavNode[], b: readonly NavNode[]) =>
-  a.length === b.length && a.every((node, index) => node.path === b[index]!.path);
-
-/**
- * The request that stores a context's tabs: four (in order), or none when they are the default
- * order, so later changes to the priority list still reach this person.
- */
-export function tabBarUpdate(
-  context: ConsoleContext,
-  tabs: readonly NavNode[],
-  nodes: readonly NavNode[],
-): TabBarUpdate {
-  const isDefault = sameTabs(tabs, defaultTabs(context, nodes));
-  const paths = isDefault ? [] : tabs.map((node) => node.path);
-  return { context, tabs: paths.filter((path) => isTabId(context, path)) } as TabBarUpdate;
-}
 
 /** 個人 also stands for 帳號安全: its tab stays selected on /security/**. */
 export function tabHolds(node: NavNode, route: RoutePath): boolean {
@@ -104,13 +101,4 @@ export function tabHolds(node: NavNode, route: RoutePath): boolean {
     holds(node, route) ||
     (node.path === "/account" && (route === "/security" || route.startsWith("/security/")))
   );
-}
-
-/** Moves one item within a list (編輯分頁列: a drag, or ↑ ↓ on the handle). */
-export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
-  const next = [...items];
-  if (from < 0 || from >= next.length || to < 0 || to >= next.length) return next;
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item!);
-  return next;
 }

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  memo,
   useMemo,
   useRef,
   useState,
@@ -50,6 +51,8 @@ export function FlowDialog({
   info,
   description,
   actions,
+  steps,
+  current,
   stepKey,
   tour,
   children,
@@ -65,7 +68,9 @@ export function FlowDialog({
   /** Before the ✕: e.g. a 說明 button. */
   actions?: ReactNode;
   /** Changes when the step changes: the body scrolls to the top and takes focus. */
-  stepKey: string;
+  steps?: readonly string[];
+  current?: number;
+  stepKey: string | number;
   /** A `data-tour` anchor on the dialog. */
   tour?: string;
   children: ReactNode;
@@ -96,13 +101,18 @@ export function FlowDialog({
   // A new step starts at the top, with focus on the dialog (Tab then walks the new step).
   const first = useRef(true);
   useEffect(() => {
+    if (!open) {
+      dirty.current = false;
+      first.current = true;
+      return;
+    }
     if (first.current) {
       first.current = false;
       return;
     }
     body.current?.scrollTo({ top: 0, behavior: "instant" });
     content.current?.focus({ preventScroll: true });
-  }, [stepKey]);
+  }, [stepKey, open]);
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && leave(onClose)}>
@@ -119,49 +129,70 @@ export function FlowDialog({
           content.current?.focus({ preventScroll: true });
         }}
       >
-        <header className="relative flex min-h-14 shrink-0 items-center gap-1 pt-3 pr-3 pb-2 pl-5 sm:pt-4 sm:pr-4 sm:pl-6">
-          {/* The grab handle of a phone's sheet. */}
-          <span
-            aria-hidden
-            className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-muted sm:hidden"
-          />
-          <DialogTitle className="min-w-0 flex-1 text-[17px] leading-snug font-semibold">
-            {title}
-            {info && <InfoTip label={title}>{info}</InfoTip>}
-          </DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
-          {actions}
-          <button
-            type="button"
-            onClick={() => leave(onClose)}
-            className="relative ml-1 grid size-8 shrink-0 place-items-center rounded-full bg-muted/80 text-muted-foreground transition-colors before:absolute before:inset-[-6px] before:content-[''] hover:bg-muted hover:text-foreground focus-inset [&_svg]:size-4"
-          >
-            <XIcon aria-hidden />
-            <span className="sr-only">關閉</span>
-          </button>
-        </header>
-        <div
-          ref={body}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-4 sm:px-6"
-        >
-          <FlowContext.Provider value={api}>
-            {/* A new step only enters (UI-PATTERNS §5): a fast 下一步 never leaves a blank. */}
-            <m.div
-              key={stepKey}
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
+        <FlowStep open={open}>
+          <header className="relative flex min-h-14 shrink-0 items-center gap-1 pt-3 pr-3 pb-2 pl-5 sm:pt-4 sm:pr-4 sm:pl-6">
+            {/* The grab handle of a phone's sheet. */}
+            <span
+              aria-hidden
+              className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-muted sm:hidden"
+            />
+            <DialogTitle className="min-w-0 flex-1 text-[17px] leading-snug font-semibold">
+              {title}
+              {info && <InfoTip label={title}>{info}</InfoTip>}
+            </DialogTitle>
+            <DialogDescription className="sr-only">{description}</DialogDescription>
+            {actions}
+            <button
+              type="button"
+              onClick={() => leave(onClose)}
+              className="relative ml-1 grid size-8 shrink-0 place-items-center rounded-full bg-muted/80 text-muted-foreground transition-colors before:absolute before:inset-[-6px] before:content-[''] hover:bg-muted hover:text-foreground focus-inset [&_svg]:size-4"
             >
-              {children}
-            </m.div>
-          </FlowContext.Provider>
-          {/* Room to scroll the last field above a software keyboard (the sheet stays still). */}
-          <div aria-hidden className="h-(--keyboard-inset)" />
-        </div>
-        <div
-          ref={setFooter}
-          className="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] empty:hidden sm:px-6 sm:pb-5"
-        />
+              <XIcon aria-hidden />
+              <span className="sr-only">關閉</span>
+            </button>
+          </header>
+          {steps && current !== undefined && (
+            <div className="px-6 pb-3">
+              <p aria-live="polite" className="mb-1 text-[13px] text-muted-foreground">
+                {steps[current]} · {current + 1} / {steps.length}
+              </p>
+              <div className="flex gap-1.5" aria-hidden>
+                {steps.map((step, i) => (
+                  <span
+                    key={step}
+                    className={
+                      i <= current
+                        ? "h-1 flex-1 rounded-full bg-primary"
+                        : "h-1 flex-1 rounded-full bg-muted"
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          <div
+            ref={body}
+            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-4 sm:px-6"
+          >
+            <FlowContext.Provider value={api}>
+              {/* A new step only enters (UI-PATTERNS §5): a fast 下一步 never leaves a blank. */}
+              <m.div
+                key={stepKey}
+                initial={reduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+              >
+                {children}
+              </m.div>
+            </FlowContext.Provider>
+            {/* Room to scroll the last field above a software keyboard (the sheet stays still). */}
+            <div aria-hidden className="h-(--keyboard-inset)" />
+          </div>
+          <div
+            ref={setFooter}
+            className="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] empty:hidden sm:px-6 sm:pb-5"
+          />
+        </FlowStep>
       </DialogContent>
       <ConfirmDialog
         open={pending !== null}
@@ -191,3 +222,12 @@ export function FlowFooter({ children }: { children: ReactNode }) {
   if (!flow) return children;
   return flow.footer ? createPortal(children, flow.footer) : null;
 }
+
+// Route changes can clear the form immediately. Keep its last committed content
+// until Radix unmounts the surface, including when a close is interrupted.
+const FlowStep = memo(
+  function FlowStep({ children }: { open: boolean; children: ReactNode }) {
+    return <>{children}</>;
+  },
+  (_, next) => !next.open,
+);

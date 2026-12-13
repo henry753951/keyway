@@ -82,7 +82,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
                 : [root, settings, sso]
             }
             title={editing ? "接入設定" : "設定與憑證"}
-            description={
+            info={
               editing
                 ? "只影響 NAS 的登入，不會變更 NAS 帳號或檔案。"
                 : "把這些值填入 DSM 的 SSO 用戶端設定。"
@@ -120,7 +120,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
             status={
               item && <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
             }
-            description={item ? `NAS 帳號 ${item.username}` : undefined}
+            info={item ? `NAS 帳號 ${item.username}` : undefined}
             refreshing={refreshing}
           />
           {item ? (
@@ -188,7 +188,7 @@ function Header({ data, refreshing }: { data: NasOverview; refreshing: boolean }
       refreshing={refreshing}
       // The connection beside the title; the rest (sync, counts) behind the ⓘ.
       status={<StatusText label={status.parts[0]!} tone={status.tone} className="font-normal" />}
-      description={status.parts.slice(1).join(" · ") || undefined}
+      info={status.parts.slice(1).join(" · ") || undefined}
       className="lg:mb-6"
     />
   );

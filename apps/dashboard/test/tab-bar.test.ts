@@ -3,6 +3,7 @@ import { navTree, type NavNode } from "../src/app/navigation";
 import {
   defaultTabs,
   moveItem,
+  moreGroups,
   tabBarUpdate,
   tabHolds,
   tabNodes,
@@ -66,7 +67,7 @@ describe("phone tab bar", () => {
 
   test("saving the default order stores none; a choice stores its four tabs in order", () => {
     const nodes = flat(member);
-    expect(tabBarUpdate("workspace", defaultTabs("workspace", nodes), nodes)).toEqual({
+    expect(tabBarUpdate("workspace", [])).toEqual({
       context: "workspace",
       tabs: [],
     });
@@ -75,7 +76,7 @@ describe("phone tab bar", () => {
       ["/notifications", "/account", "/", "/announcements"],
       nodes,
     );
-    expect(tabBarUpdate("workspace", chosen, nodes)).toEqual({
+    expect(tabBarUpdate("workspace", paths(chosen))).toEqual({
       context: "workspace",
       tabs: ["/notifications", "/account", "/", "/announcements"],
     });
@@ -93,4 +94,27 @@ describe("phone tab bar", () => {
     expect(moveItem(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
     expect(moveItem(["a", "b"], 1, 5)).toEqual(["a", "b"]);
   });
+});
+
+test("更多 combines short lists without dropping unpinned pages or repeating tabs", () => {
+  for (const [context, groups] of [
+    ["workspace", member],
+    ["workspace", guest],
+    ["console", admin],
+  ] as const) {
+    const all = flat(groups);
+    const tabs = defaultTabs(context, all);
+    const more = moreGroups(context, groups, tabs);
+    expect(more.length).toBe(context === "console" ? 2 : 1);
+    expect(paths(flat(more))).toContain("/status");
+    expect(paths(flat(more))).toEqual(paths(all.filter((node) => !tabs.includes(node))));
+  }
+  const pinned = tabNodes("workspace", ["/status"], flat(member));
+  expect(paths(flat(moreGroups("workspace", member, pinned)))).not.toContain("/status");
+  const operations = tabNodes(
+    "console",
+    ["/admin/tokens", "/admin/sign-in", "/admin/sync", "/admin/audit"],
+    flat(admin),
+  );
+  expect(moreGroups("console", admin, operations)).toHaveLength(1);
 });

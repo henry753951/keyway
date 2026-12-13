@@ -42,7 +42,7 @@ export function NasAccountList({
       <EmptyState
         icon={<HardDrive />}
         title="還沒有由 Keyway 開通的 NAS 帳號"
-        description="在成員的「NAS」分頁開通 NAS 存取後，帳號會出現在這裡。"
+        info="在成員的「NAS」分頁開通 NAS 存取後，帳號會出現在這裡。"
       />
     );
   return (
@@ -91,7 +91,7 @@ export function NasAccountList({
         <EmptyState
           icon={<HardDrive />}
           title="沒有符合的帳號"
-          description="換個關鍵字、身分或狀態看看。"
+          info="換個關鍵字、身分或狀態看看。"
           action={
             isNasQueryNarrowed(query) && (
               <Button

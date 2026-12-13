@@ -19,7 +19,13 @@ import { parseView, viewPath } from "./view-path";
 const refresh = { refetchInterval: 60_000, staleTime: 0, gcTime: 0, retry: false };
 const home = { label: "服務狀態", href: "/status" };
 
-export function StatusPage({ me }: { me: Pick<Me, "id" | "roles"> }) {
+export function StatusPage({
+  me,
+  root = { href: "/", label: "我的工作區" },
+}: {
+  me: Pick<Me, "id" | "roles">;
+  root?: { href: string; label: string };
+}) {
   const { view, go, replace, back } = useNestedPages(parseView, viewPath);
   const admin = me.roles.includes("admin");
   const result = useQuery({
@@ -54,7 +60,7 @@ export function StatusPage({ me }: { me: Pick<Me, "id" | "roles"> }) {
   const header = (
     <PageHeader
       title={home.label}
-      breadcrumbs={[{ href: "/", label: "我的工作區" }, home]}
+      breadcrumbs={[root, home]}
       actions={
         <RefreshButton
           onClick={() => {

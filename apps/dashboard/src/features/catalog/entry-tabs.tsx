@@ -188,14 +188,14 @@ export function AppRoutesTab({ app, newRouteHref }: { app: AdminApp; newRouteHre
       <EmptyState
         icon={<RouteIcon />}
         title="由另一個自架服務使用"
-        description="在那個自架服務的「存取」解除連結。"
+        info="在那個自架服務的「存取」解除連結。"
       />
     );
   return (
     <EmptyState
       icon={<RouteIcon />}
       title="沒有自架服務"
-      description={
+      info={
         kind === "sso"
           ? "建立自架服務後，在自架服務的「存取」附加這個應用。"
           : "要有自己的網址並要求登入，就建立一個自架服務。"

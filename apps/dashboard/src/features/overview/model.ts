@@ -1,4 +1,4 @@
-import type { DirectoryApp } from "@/api/contract";
+import type { AuditEvent, DirectoryApp } from "@/api/contract";
 import type { AccessToken } from "@/features/access-tokens/client";
 import type { GatewaySync } from "@/features/app-routes/client";
 
@@ -81,6 +81,8 @@ export function syncProblems(sync: GatewaySync): { routes: number; gateways: num
 }
 
 export function consoleAttention(input: {
+  alerts?: readonly { severity: "critical" | "warning" }[];
+  down?: number;
   /** Accounts waiting for their first sign-in (待啟用), counted by the API. */
   pendingUsers: number | null;
   /** Active accounts without a Passkey. */
@@ -88,6 +90,22 @@ export function consoleAttention(input: {
   sync: GatewaySync | null;
 }): Attention[] {
   const items: Attention[] = [];
+  if (input.alerts?.length)
+    items.push({
+      id: "alerts",
+      tone: input.alerts.some((alert) => alert.severity === "critical") ? "bad" : "warn",
+      title: `${input.alerts.length} 項系統告警`,
+      href: "/status",
+      action: "查看告警",
+    });
+  if (input.down)
+    items.push({
+      id: "down",
+      tone: "bad",
+      title: `${input.down} 個服務無法連線`,
+      href: "/status",
+      action: "查看服務",
+    });
   if (input.sync) {
     const problems = syncProblems(input.sync);
     if (problems.routes)
@@ -124,4 +142,48 @@ export function consoleAttention(input: {
       action: "查看帳號",
     });
   return items;
+}
+
+/**
+ * The audit events a lab admin checks once a day (管理總覽's 最近活動): sign-in approvals,
+ * permission, account, app and route changes, and every failure. Routine sign-ins and the
+ * dashboard's own noise (slow requests, page errors, rate limits) are left out.
+ */
+const changeAreas = [
+  "auth.device_approval",
+  "account.device_approval",
+  "session.",
+  "passkey.",
+  "identity.",
+  "mfa.",
+  "admin.",
+  "user.",
+  "application.",
+  "app_route.",
+  "proxy_route_draft.",
+  "gateway.",
+  "access_token.",
+  "api_token.",
+  "sign_in.",
+  "automation.",
+  "nas.",
+  "github.",
+  "operator.",
+  "bootstrap.",
+  "personal_prefix.",
+];
+const noise = ["dashboard.", "api.rate_limited"];
+
+export function isImportantEvent(event: Pick<AuditEvent, "action" | "outcome">): boolean {
+  if (noise.some((prefix) => event.action.startsWith(prefix))) return false;
+  if (event.outcome === "failure") return true;
+  return changeAreas.some((prefix) => event.action.startsWith(prefix));
+}
+
+/** The newest important events, in their order (newest first), at most `limit`. */
+export function importantActivity<T extends Pick<AuditEvent, "action" | "outcome">>(
+  events: readonly T[],
+  limit = 4,
+): T[] {
+  return events.filter(isImportantEvent).slice(0, limit);
 }

@@ -161,7 +161,7 @@ export function PasskeysPage() {
         <PageHeader
           breadcrumbs={crumbs({ label: passkeyTitle(passkey), href: viewPath(view) })}
           title={passkeyTitle(passkey)}
-          description={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
+          info={passkey.nickname && passkey.provider ? passkey.provider.name : undefined}
         />
         <InsetGroup
           caption="資訊"
@@ -307,7 +307,7 @@ function RenameView({
       <PageHeader
         breadcrumbs={crumbs}
         title={created ? "幫它取個名字" : "名稱"}
-        description="只給你自己辨識。留空會用來源名稱。"
+        info="只給你自己辨識。留空會用來源名稱。"
       />
       <Field id="passkey-name" label="名稱">
         <Input

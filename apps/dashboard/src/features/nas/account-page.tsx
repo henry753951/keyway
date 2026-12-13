@@ -64,7 +64,7 @@ export function NasAccountPage() {
             <EmptyState
               icon={<HardDrive />}
               title="還沒有 NAS 帳號"
-              description="請管理員為你開通，開通後會收到通知。"
+              info="請管理員為你開通，開通後會收到通知。"
             />
           ) : (
             <Overview

@@ -36,7 +36,10 @@ export function BrandLockup({ className }: { className?: string }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
       <BrandMark className="size-7" />
-      <span className="min-w-0 truncate text-[19px] leading-none font-semibold tracking-tight">
+      <span
+        data-brand-text
+        className="min-w-0 truncate text-[19px] leading-none font-semibold tracking-tight"
+      >
         Keyway
       </span>
     </span>

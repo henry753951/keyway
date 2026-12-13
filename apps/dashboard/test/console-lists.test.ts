@@ -59,3 +59,23 @@ test("管理總覽: pending accounts and accounts without a Passkey link to thei
     ["passkeyless", "/admin/users?status=ACTIVE&passkey=no"],
   ]);
 });
+
+test("管理總覽 links alert groups to status and keeps routine sign-ins out of recent activity", async () => {
+  const { consoleAttention, importantActivity } = await import("../src/features/overview/model");
+  const items = consoleAttention({
+    pendingUsers: null,
+    sync: null,
+    alerts: [{ severity: "critical" }],
+    down: 1,
+  });
+  expect(items.map((item) => [item.id, item.href, item.tone])).toEqual([
+    ["alerts", "/status", "bad"],
+    ["down", "/status", "bad"],
+  ]);
+  const events = [
+    { action: "auth.login", outcome: "success" },
+    { action: "user.update", outcome: "success" },
+    { action: "auth.login", outcome: "failure" },
+  ] as const;
+  expect(importantActivity(events)).toEqual(events.slice(1));
+});
