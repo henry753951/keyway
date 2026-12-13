@@ -11,7 +11,7 @@ Paths in this file are relative to `apps/dashboard/src/` unless they start with 
 - **Two contexts.** 我的工作區 (everyone, member paths such as `/`, `/services/*`, `/account`, `/security`) and 管理主控台 (admins only, `/admin/*`). A switcher at the top left of the sidebar changes context; non-admins see a plain label. Switching keeps the equivalent page when there is one and remembers the last context locally. An admin in 我的工作區 sees and acts exactly as a member does; organization-wide lists live only in the console.
 - **Sidebar.** Entries are grouped by product, and a product with sub-pages expands one level in place. The tree, breadcrumbs, phone tab bar and context switch all derive from `apps/dashboard/src/app/navigation.ts`.
 - **Every page** has breadcrumbs on wide screens, a `PageHeader` (§2), sub-pages as URLs (§4), and lists whose search, filters and sort live in the URL query (`hooks/use-list-query.ts`) so a view survives back and can be shared. Lists have an empty state, open a row's detail page on click, and keep row actions in a trailing ⋯ menu.
-- **Create flows** are steps, then review, then create (`components/step-list.tsx`), ending on the new resource's page.
+- **Create flows** are steps, then review, then create (`ui/step-list.tsx`), ending on the new resource's page.
 - **Activity.** Each resource has an 活動 tab drawn from the audit log, with a link to the full log filtered the same way.
 - **Speed.** Switching tabs never shows a full reload: lists keep previous data while refetching, and the header and tabs stay mounted while only the content changes. A skeleton shows only on a first-ever load.
 - **⌘K / Ctrl-K** opens a command palette (`app/palette.ts`) over pages, apps, routes and actions, plus members for admins in the console.
@@ -32,7 +32,7 @@ Different kinds of item never stack on one long page: they go in separate groups
 
 ## 2. Nav bar and large title
 
-- `PageHeader` (`apps/dashboard/src/components/page-layout.tsx`) is the nav bar of every page.
+- `PageHeader` (`apps/dashboard/src/ui/page-layout.tsx`) is the nav bar of every page.
   - It shows the large title, an ⓘ for the description, a status, and actions on the title's line.
   - It never shows a paragraph under the title.
 - Once the large title scrolls away, the compact title appears:
@@ -51,11 +51,13 @@ Different kinds of item never stack on one long page: they go in separate groups
 
 ## 3. Groups and rows
 
-Primitives: `apps/dashboard/src/components/inset-group.tsx`.
+Use `apps/dashboard/src/ui/list.tsx` in both workspaces. The compatibility export in `components/inset-group.tsx` delegates to the same section and translates the old footnote prop. Do not introduce separate row implementations in features or forks.
 
-- `InsetGroup`
-  - Props: `caption`, `info` (ⓘ right after the caption; only with a caption), `action`, `footnote`, `label`.
-  - One surface (`bg-card`). It is edge to edge on phones, and inset and rounded from `sm` up. It has no border; hairlines separate the rows.
+The dashboard imports `ui/styles/index.css` after Tailwind. Keep brand overrides in `styles/globals.css`. CSS for lists, keyboard handling, dialogs and motion comes from this one shared entry point. Every view shares the same navigation provider, history, scroll root and focus state.
+
+- `Section`
+  - Props: `caption`, `info` (ⓘ right after the caption; only with a caption), `action`, `footer`, `label`.
+  - All screen sizes use a single inset surface with rounded corners and clipped contents. Hairlines separate the rows. A virtual list uses `sectionSurface` on the scrolling list itself.
 - `Row`: icon · label · value · chevron.
   - `href`: opens a page.
   - `onClick`: an action row. Add `action` for a tinted label (「新增 Passkey」), or `destructive` for red (「停用驗證器」).
@@ -64,14 +66,14 @@ Primitives: `apps/dashboard/src/components/inset-group.tsx`.
   - `trailing`: a switch or a `RowButton` (「登出」, 「連結」).
 - `ToggleRow`: label · switch, for a setting that applies at once. The whole row toggles. A short second line (`detail`) only when the state needs one (「需要簽署」); the why goes behind the group's ⓘ.
 - `FieldRow`: a form field as a row: label on the left, the control on the right (`insetControl`: no frame of its own). `stacked` puts the label above, for long text and pickers.
-- `inset`: an `InsetGroup` inside a sheet or dialog is always rounded, never edge to edge.
+- Use the same section inside a sheet or dialog. Keep captions outside the clipped surface.
 - A list of people or grants is one group of `Row`s: avatar (`leading`) · name · one `detail` line joined with 「 · 」 (權限 · 期限 · 裝置) · a `RowButton` (「結束」). No chips stacked under a name.
 - `Footnote`: one line under a group.
-- `DrillList` (`components/drill-list.tsx`): a group of rows that each open a nested page, built on `Row`.
+- `DrillList` (`ui/drill-list.tsx`): a group of rows that each open a nested page, built on `Row`.
 
 ## 4. Sections with sub-pages: drill-in, tabs, split view
 
-Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`). Use it for every section with sub-pages: 帳號安全, 個人資料, NAS 帳號, an app, a route, a user, and the like.
+Primitive: `SectionLayout` (`apps/dashboard/src/ui/section-layout.tsx`). Use it for every section with sub-pages: 帳號安全, 個人資料, NAS 帳號, an app, a route, a user, and the like.
 
 | Width | Layout |
 | --- | --- |
@@ -97,11 +99,17 @@ Primitive: `SectionLayout` (`apps/dashboard/src/components/section-layout.tsx`).
   - long-list section captions, when useful.
 - A sticky element must be a direct child of the page container, or it stops at its parent's end.
 - Scroll containers use `overscroll-behavior: contain`. The scroll root reserves its scrollbar gutter, so the layout never jumps.
-- Sideways rails (filter chips) use the `rail` utility (`styles/globals.css`):
+- Sideways rails (filter chips) use the `rail` utility (`ui/styles/tokens.css`):
   - `overflow-x: auto` and `overflow-y: hidden`;
   - `touch-action: pan-x` and `overscroll-behavior-x: contain`;
   - no scrollbar and no stray height.
-- Views only enter (`components/view-transition.tsx`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
+- Views only enter (`ui/view-transition.tsx`). A leaving copy is never kept: rapid taps once left a blank screen (`test/view-transition.browser.test.ts`).
+
+### Closing overlays
+
+Keep the shared dialog mounted while `open` changes. If closing clears a selected object, use `OverlaySession` and pass its control props to the sheet or confirmation. Release the previous draft after close. A rapid reopen must retain the new draft. Use `ViewTransition` for nested pages and respect reduced motion.
+
+CI runs `bun apps/dashboard/test/shared-surfaces.ts` after Vite builds. With Chrome available this loads the actual CSS and checks group clipping, corners and exit motion. Review pages at 375, 820, 1180 and 1440 px with touch, keyboard, back navigation and interrupted transitions.
 
 ## 6. Copy
 
@@ -121,7 +129,7 @@ Never:
 - marketing tone, or "AI" phrasing (更安全、更便利地…, 讓你輕鬆…);
 - a sentence that restates the title;
 - a device sensor name. Say **Passkey**, not Touch ID, Face ID, Windows Hello or 指紋. A passkey's source is a short provider name such as 「iCloud 鑰匙圈」, never truncated mid-word.
-- a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`components/passkey-icon.tsx`, a person with a key), never a fingerprint or a face.
+- a sensor icon. Every Passkey (a row, a 「用 Passkey …」 button, a ceremony hero) uses `PasskeyIcon` (`ui/passkey-icon.tsx`, a person with a key), never a fingerprint or a face.
 
 Every explanation that matters still exists: it moves behind ⓘ. `InfoTip` opens by tap, click or keyboard.
 
