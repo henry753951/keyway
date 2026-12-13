@@ -3,7 +3,8 @@ import { createElement, useState } from "react";
 import { toast } from "sonner";
 import type { Crumb } from "@/components/breadcrumbs";
 import { DeletionReview } from "@/components/deletion-review";
-import { InsetGroup, Row } from "@/components/inset-group";
+import { Section, ValueRow } from "@/ui/list";
+import { paneBar } from "@/ui/split-panes";
 import { PageHeader } from "@/components/page-layout";
 import {
   DropdownMenu,
@@ -155,73 +156,88 @@ export function AnnouncementDetail({
   return (
     <>
       {pane ? (
-        <div className="flex h-12 items-center justify-end">{menu}</div>
+        <div data-scroll-inset="" className={cn(paneBar, "sticky top-0 z-10 justify-end bg-card")}>
+          {menu}
+        </div>
       ) : (
         <PageHeader breadcrumbs={crumbs} navTitle="公告" title="公告" actions={menu} />
       )}
-      {/* A reading measure only beside the list: a page's width comes from its route. */}
-      <article
-        aria-labelledby={`announcement-${item.id}`}
-        className={pane ? "mx-auto max-w-3xl px-8 py-6" : undefined}
-      >
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 text-link">
-            {createElement(categoryIcon(item.category), {
-              className: "size-3.5",
-              "aria-hidden": true,
-            })}
-            {categoryLabel(item.category)}
-          </span>
-          {item.pinned && (
-            <span className="inline-flex items-center gap-1">
-              <Pin className="size-3.5" aria-hidden />
-              置頂
+      {/* One explicit measure in the flex-column reader. Auto margins would otherwise
+          size the post and its metadata independently to their contents. */}
+      <div className={pane ? "mx-auto w-full min-w-0 max-w-3xl px-8 py-6" : "min-w-0"}>
+        <article aria-labelledby={`announcement-${item.id}`}>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-link">
+              {createElement(categoryIcon(item.category), {
+                className: "size-3.5",
+                "aria-hidden": true,
+              })}
+              {categoryLabel(item.category)}
             </span>
-          )}
-          {item.expired && <span className="rounded-full bg-muted px-2 py-0.5">已下架</span>}
-        </p>
-        <h2
-          id={`announcement-${item.id}`}
-          className="mt-1.5 text-[24px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[28px]"
-        >
-          {item.title}
-        </h2>
-        <p className="mt-2 text-[14px] text-muted-foreground">
-          {authorName(item)} ·{" "}
-          <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
-            {postedWhen(item.createdAt, now)}
-          </time>
-          {item.editedAt && " · 已編輯"}
-        </p>
-        {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
-        <AnnouncementBody body={item.body} className="mt-5" />
-      </article>
-      <div className={pane ? "mx-auto mt-8 max-w-3xl px-8 pb-8" : "mt-8"}>
-        <InsetGroup caption="對象">
-          <Row icon={UsersRound} label={audienceText(item.audience)} />
-          {item.expiresAt && (
-            <Row
-              icon={Timer}
-              label={item.expired ? "已下架" : "下架時間"}
-              value={formatDate(item.expiresAt)}
+            {item.pinned && (
+              <span className="inline-flex items-center gap-1">
+                <Pin className="size-3.5" aria-hidden />
+                置頂
+              </span>
+            )}
+            {item.expired && <span className="rounded-full bg-muted px-2 py-0.5">已下架</span>}
+          </p>
+          <h2
+            id={`announcement-${item.id}`}
+            className="mt-1.5 text-[24px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[28px]"
+          >
+            {item.title}
+          </h2>
+          <p className="mt-2 text-[14px] text-muted-foreground">
+            {authorName(item)} ·{" "}
+            <time dateTime={item.createdAt} title={formatDate(item.createdAt)}>
+              {postedWhen(item.createdAt, now)}
+            </time>
+            {item.editedAt && " · 已編輯"}
+          </p>
+          {item.maintenance && <MaintenanceStrip window={item.maintenance} now={now} />}
+          <AnnouncementBody body={item.body} className="mt-5" />
+        </article>
+        <div className="mt-8">
+          <Section caption="對象">
+            <ValueRow
+              icon={UsersRound}
+              label="給"
+              detail={audienceText(item.audience)}
+              detailLines={2}
             />
-          )}
-        </InsetGroup>
-        {(item.mine || item.can.delete) && (
-          <InsetGroup caption="發送" footnote="發佈後無法更改對象或發送方式。">
-            <Row icon={UsersRound} label="站內通知" value={`${item.delivery.recipients} 人`} />
-            {item.delivery.forceEmail && (
-              <Row
-                icon={Mail}
-                label="強制 Email 通知"
-                detail={emailStatus ?? "已啟用"}
-                detailLines={2}
-                info={emailStatus}
+            {item.expiresAt && (
+              <ValueRow
+                icon={Timer}
+                label={item.expired ? "已下架" : "下架時間"}
+                value={formatDate(item.expiresAt)}
               />
             )}
-            <Row icon={Send} label="推播" value={item.delivery.push ? "已傳送" : "未傳送"} />
-          </InsetGroup>
-        )}
+          </Section>
+          {(item.mine || item.can.delete) && (
+            <Section caption="發送" footer="發佈後無法更改對象或發送方式。">
+              <ValueRow
+                icon={UsersRound}
+                label="站內通知"
+                value={`${item.delivery.recipients} 人`}
+              />
+              {item.delivery.forceEmail && (
+                <ValueRow
+                  icon={Mail}
+                  label="強制 Email 通知"
+                  detail={emailStatus ?? "已啟用"}
+                  detailLines={2}
+                  info={emailStatus}
+                />
+              )}
+              <ValueRow
+                icon={Send}
+                label="推播"
+                value={item.delivery.push ? "依個人設定" : "未傳送"}
+              />
+            </Section>
+          )}
+        </div>
       </div>
       <DeletionReview
         open={asking}

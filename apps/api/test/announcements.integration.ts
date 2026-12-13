@@ -473,8 +473,8 @@ try {
     audience: everyone,
     push: false,
     forceEmail: true,
-    title: "機密標題",
-    body: "機密內容",
+    title: "新入口啟用說明",
+    body: `### 第一次登入\n\n${"使用登記信箱。".repeat(90)}\n\n[完整步驟](/guides/start)\n\n全文結尾`,
   });
   assert.equal(message.status, 201);
   const mailId = message.json.id as string;
@@ -496,10 +496,13 @@ try {
     mailed.map((x) => x.to).sort(),
     [alice, bob, carol, outsider, pending].map((x) => x.email).sort(),
   );
-  assert.match(mailed.find((x) => x.to === bob.email)!.text, /機密內容/);
-  assert.match(mailed.find((x) => x.to === pending.email)!.text, /啟用/);
   for (const letter of mailed) {
-    if (letter.to !== bob.email) assert.doesNotMatch(letter.text, /機密/);
+    assert.match(letter.subject, /新入口啟用說明/);
+    assert.match(letter.text, /全文結尾/);
+    const guide = new URL("/guides/start", config.PUBLIC_ORIGIN).href;
+    assert.ok(letter.text.includes(guide));
+    assert.ok(letter.html?.includes(`href="${guide}"`));
+    assert.ok(letter.html?.includes("全文結尾"));
     assert.ok(letter.text.includes(`/announcements/a/${mailId}`));
   }
   assert.equal(new Set(mailed.map((x) => x.idempotencyKey)).size, 5);
