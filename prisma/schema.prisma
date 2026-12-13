@@ -161,6 +161,7 @@ model User {
   emailChanges         EmailChange[]
   announcements        Announcement[]           @relation("AnnouncementAuthor")
   announcementReads    AnnouncementRead[]
+  announcementEmails   AnnouncementEmail[]
   announcementAudience AnnouncementPerson[]
 }
 
@@ -1524,9 +1525,37 @@ model Announcement {
   roles            AnnouncementRole[]
   people           AnnouncementPerson[]
   reads            AnnouncementRead[]
+  forceEmail       Boolean               @default(false)
+  emails           AnnouncementEmail[]
 
   @@index([createdAt, id])
   @@index([authorId, createdAt])
+}
+
+enum AnnouncementEmailState {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+  UNKNOWN
+}
+
+/// Explicit mail has a separate recipient snapshot because pending people have no inbox.
+model AnnouncementEmail {
+  announcementId String                 @db.Uuid
+  announcement   Announcement           @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String                 @db.Uuid
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addressHash    String                 @db.Char(64)
+  state          AnnouncementEmailState @default(PENDING)
+  attempts       Int                    @default(0)
+  nextAt         DateTime               @default(now())
+  sentAt         DateTime?
+
+  @@id([announcementId, userId])
+  @@index([state, nextAt])
+  @@index([userId])
 }
 
 model AnnouncementRole {

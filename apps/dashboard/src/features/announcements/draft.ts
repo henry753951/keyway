@@ -19,6 +19,7 @@ export type Draft = {
   expiresAt: string;
   audience: Audience;
   push: boolean;
+  forceEmail: boolean;
 };
 
 /** The API's bounds (CreateAnnouncement). */
@@ -37,6 +38,7 @@ export const blankDraft: Draft = {
   expiresAt: "",
   audience: { all: true, roleIds: [], userIds: [] },
   push: true,
+  forceEmail: false,
 };
 
 const HOUR = 3_600_000;
@@ -113,6 +115,7 @@ export function newAnnouncement(draft: Draft, canPin: boolean): NewAnnouncement 
     pinned: canPin && draft.pinned,
     audience: draft.audience.all ? { all: true, roleIds: [], userIds: [] } : draft.audience,
     push: draft.push,
+    forceEmail: draft.forceEmail,
   };
 }
 

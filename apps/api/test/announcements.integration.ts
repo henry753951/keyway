@@ -7,7 +7,8 @@ import type { ChannelAdapter, OutgoingMessage } from "../src/features/notificati
 import { deliverNotifications } from "../src/features/notifications/delivery.ts";
 import { readConfig } from "../src/lib/config.ts";
 import { createDb } from "../src/lib/db.ts";
-import type { Mailer } from "../src/lib/mail.ts";
+import { deliverAnnouncementEmails } from "../src/features/announcements/email.ts";
+import { MailFailure, type Message, type Mailer } from "../src/lib/mail.ts";
 import { hitsSoFar } from "../src/lib/rate-limit.ts";
 import { sessionCookieName, sessionDigest, sessionToken } from "../src/lib/security.ts";
 import { testDatabaseUrl } from "./test-database.ts";
@@ -17,8 +18,8 @@ const databaseUrl = testDatabaseUrl();
 const db = createDb(databaseUrl.href);
 if ((await db.user.count()) !== 0) throw new Error("Announcements database must be empty");
 const config = readConfig({ ...process.env, DATABASE_URL: databaseUrl.href });
-// Mail is configured, so nothing below could pass by mail being off: 公告 never sends any.
-const mailed: unknown[] = [];
+// Only explicit requests may enqueue mail. This fake never connects to a provider.
+const mailed: Message[] = [];
 const mailer: Mailer = {
   async send(message) {
     mailed.push(message);
@@ -158,6 +159,7 @@ try {
   const options = await call("/announcements/options", { token: alice.token });
   assert.deepEqual(options.json.poster, {
     canPost: true,
+    emailConfigured: true,
     canPin: false,
     canAddressAll: false,
     hourlyLimit: null,
@@ -169,22 +171,29 @@ try {
     "成員",
   );
 
-  // ── There is no email path: no field, no mail ──
+  // ── Mail is opt-in at creation only and unavailable without a configured transport ──
   const noEmail = await post(alice.token, { audience: everyone, email: "FORCED" });
-  assert.equal(noEmail.status, 400, "email is not a field of a post");
-  const document = (await (await api.request("/api/openapi.json")).json()) as {
-    components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
+  assert.equal(noEmail.status, 400, "reject arbitrary mail instructions");
+  const off = createApp({ db, config, mailer: null });
+  const headers = {
+    cookie: `${sessionCookieName(config.PUBLIC_ORIGIN)}=${admin.token}`,
+    origin: config.PUBLIC_ORIGIN,
+    "content-type": "application/json",
   };
-  for (const name of [
-    "CreateAnnouncement",
-    "Announcement",
-    "AnnouncementOptions",
-    "AnnouncementReach",
-  ])
-    assert.ok(
-      !JSON.stringify(document.components.schemas[name]).toLowerCase().includes("email"),
-      `${name} has no email field`,
-    );
+  const disabled = await off.request("/api/v1/announcements/options", { headers });
+  assert.equal(
+    ((await disabled.json()) as { poster: { emailConfigured: boolean } }).poster.emailConfigured,
+    false,
+  );
+  const refused = await off.request("/api/v1/announcements", {
+    headers,
+    method: "POST",
+    body: JSON.stringify({ title: "title", body: "content", audience: everyone, forceEmail: true }),
+  });
+  assert.equal(refused.status, 400);
+  assert.deepEqual(await refused.json(), { error: "email_not_configured" });
+  assert.equal((await post(alice.token, { audience: everyone, forceEmail: true })).status, 403);
+  assert.equal(await db.announcementEmail.count(), 0);
 
   // ── Reach preview ──
   const reach = await call("/announcements/reach", {
@@ -194,7 +203,7 @@ try {
   });
   assert.equal(reach.status, 200);
   // Everyone but Alice herself: admin, bob, carol, outsider; Bob turned push off.
-  assert.deepEqual(reach.json, { recipients: 4, pushOff: 1 });
+  assert.deepEqual(reach.json, { recipients: 4, pushOff: 1, emailRecipients: 4 });
 
   // ── A member's post to a role and one person: inbox for both, push as each one chose ──
   const teamPost = await post(carol.token, {
@@ -332,7 +341,7 @@ try {
   assert.ok(detail.json.editedAt);
   assert.deepEqual(detail.json.can, { edit: true, delete: true });
   assert.deepEqual(detail.json.audience.roles, [{ id: team.id, name: "影像組" }]);
-  assert.deepEqual(detail.json.delivery, { push: true, recipients: 2 });
+  assert.deepEqual(detail.json.delivery, { push: true, recipients: 2, forceEmail: false });
 
   // Expired: gone from the list, still under 已下架 and by link.
   await db.announcement.update({
@@ -431,6 +440,131 @@ try {
   assert.equal((await call("/announcements")).status, 401);
   assert.equal(mailed.length, 0, "no mail was sent");
 
+  assert.equal(await db.announcementEmail.count(), 0);
+  await db.rateLimitBucket.deleteMany();
+  const pending = await db.user.create({
+    data: { username: "pending", email: "pending@keyway.test", displayName: "pending" },
+  });
+  await db.user.createMany({
+    data: [
+      {
+        username: "machine",
+        kind: "AUTOMATION",
+        status: "ACTIVE",
+        email: "machine@automation.invalid",
+        displayName: "machine",
+      },
+      {
+        username: "disabled",
+        status: "DISABLED",
+        email: "disabled@keyway.test",
+        displayName: "disabled",
+      },
+    ],
+  });
+  await db.user.update({ where: { id: bob.id }, data: { emailVerifiedAt: new Date() } });
+  const reachAll = await call("/announcements/reach", {
+    token: admin.token,
+    method: "POST",
+    body: { audience: everyone },
+  });
+  assert.equal(reachAll.json.emailRecipients, 5);
+  const message = await post(admin.token, {
+    audience: everyone,
+    push: false,
+    forceEmail: true,
+    title: "機密標題",
+    body: "機密內容",
+  });
+  assert.equal(message.status, 201);
+  const mailId = message.json.id as string;
+  const mailPath = `/announcements/${mailId}`;
+  const queued = await call(mailPath, { token: admin.token });
+  assert.equal(queued.json.delivery.email.pending, 5);
+  assert.equal(queued.json.delivery.forceEmail, true);
+  assert.equal((await call(mailPath, { token: bob.token })).json.delivery.email, undefined);
+  assert.equal(
+    (await call(mailPath, { token: admin.token, method: "PATCH", body: { forceEmail: false } }))
+      .status,
+    400,
+  );
+  assert.equal(mailed.length, 0);
+  const deliver = (adapter = mailer) =>
+    deliverAnnouncementEmails(db, adapter, config.PUBLIC_ORIGIN);
+  await Promise.all([deliver(), deliver()]);
+  assert.deepEqual(
+    mailed.map((x) => x.to).sort(),
+    [alice, bob, carol, outsider, pending].map((x) => x.email).sort(),
+  );
+  assert.match(mailed.find((x) => x.to === bob.email)!.text, /機密內容/);
+  assert.match(mailed.find((x) => x.to === pending.email)!.text, /啟用/);
+  for (const letter of mailed) {
+    if (letter.to !== bob.email) assert.doesNotMatch(letter.text, /機密/);
+    assert.ok(letter.text.includes(`/announcements/a/${mailId}`));
+  }
+  assert.equal(new Set(mailed.map((x) => x.idempotencyKey)).size, 5);
+  assert.equal((await call(mailPath, { token: admin.token })).json.delivery.email.sent, 5);
+  await call(mailPath, { token: admin.token, method: "PATCH", body: { title: "edit" } });
+  await deliver();
+  assert.equal(mailed.length, 5);
+  const targeted = {
+    all: false,
+    userIds: [bob.id, bob.id, carol.id, admin.id],
+    roleIds: [team.id],
+  };
+  const teamMail = await post(alice.token, { audience: targeted, forceEmail: true, push: false });
+  assert.equal(teamMail.status, 201);
+  const sentBefore = mailed.length;
+  let attempts = 0;
+  await deliver({
+    async send({ to }) {
+      attempts++;
+      throw new MailFailure(
+        to === bob.email ? "unknown" : to === admin.email ? "limited" : "rejected",
+        "hidden",
+      );
+    },
+  });
+  assert.equal(attempts, 3);
+  const status = await call(`/announcements/${teamMail.json.id}`, { token: alice.token });
+  assert.deepEqual(status.json.delivery.email, {
+    sent: 0,
+    skipped: 0,
+    failed: 1,
+    unknown: 1,
+    pending: 1,
+  });
+  await deliverAnnouncementEmails(
+    db,
+    mailer,
+    config.PUBLIC_ORIGIN,
+    () => new Date(Date.now() + hour),
+  );
+  assert.equal(mailed.length, sentBefore + 1);
+  assert.equal(mailed.at(-1)?.to, admin.email);
+  const held = await post(admin.token, {
+    audience: { all: false, userIds: [alice.id, carol.id], roleIds: [team.id] },
+    forceEmail: true,
+  });
+  assert.equal(held.status, 201);
+  await db.user.update({ where: { id: alice.id }, data: { status: "DISABLED" } });
+  await db.user.update({ where: { id: carol.id }, data: { email: "changed@keyway.test" } });
+  await db.userRole.deleteMany({ where: { userId: bob.id, roleId: team.id } });
+  await deliver();
+  assert.equal(
+    (await call(`/announcements/${held.json.id}`, { token: admin.token })).json.delivery.email
+      .skipped,
+    3,
+  );
+  assert.equal(mailed.length, sentBefore + 1);
+  const retract = await post(admin.token, { audience: everyone, forceEmail: true, push: false });
+  assert.equal(
+    (await call(`/announcements/${retract.json.id}`, { token: admin.token, method: "DELETE" }))
+      .status,
+    200,
+  );
+  await deliver();
+  assert.equal(mailed.length, sentBefore + 1);
   console.log("announcements passed");
 } finally {
   await db.$disconnect();

@@ -1,4 +1,4 @@
-import { Search, UserPlus, X } from "lucide-react";
+import { ListFilter, Search, UserPlus, UsersRound, X } from "lucide-react";
 import { useState } from "react";
 import { CheckRows, ChoiceRows } from "@/components/choice-rows";
 import { InitialAvatar } from "@/components/initial-avatar";
@@ -60,8 +60,8 @@ export function AudiencePicker({
             value={value.all ? "all" : "some"}
             onChange={(kind) => onChange({ ...value, all: kind === "all" })}
             options={[
-              { value: "all", label: "所有人" },
-              { value: "some", label: "指定對象", hint: "角色或個別成員" },
+              { value: "all", icon: UsersRound, label: "所有人" },
+              { value: "some", icon: ListFilter, label: "指定對象", hint: "角色或個別成員" },
             ]}
           />
         </InsetGroup>

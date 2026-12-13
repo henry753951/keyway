@@ -197,7 +197,7 @@ describe("compose", () => {
     expect(draftProblem(ready, false, now)).toBeNull();
   });
 
-  test("posts to everyone, roles or people, with push as chosen and no email field", () => {
+  test("posts to everyone, roles or people, with independent push and opt-in email delivery", () => {
     const toEveryone = newAnnouncement(
       { ...ready, audience: { all: true, roleIds: ["r"], userIds: ["u"] }, pinned: true },
       false,
@@ -211,8 +211,18 @@ describe("compose", () => {
       pinned: false,
       audience: { all: true, roleIds: [], userIds: [] },
       push: true,
+      forceEmail: false,
     });
-    expect("email" in toEveryone).toBe(false);
+    expect(newAnnouncement({ ...ready, push: false, forceEmail: true }, false)).toMatchObject({
+      push: false,
+      forceEmail: true,
+    });
+    expect(announcementPatch({ ...ready, forceEmail: true }, true)).not.toHaveProperty(
+      "forceEmail",
+    );
+    expect(
+      announcementError(new ApiError(400, "x", "email_not_configured", {}), "fallback"),
+    ).toContain("寄信服務");
     const toSome = newAnnouncement(
       { ...ready, audience: { all: false, roleIds: ["r"], userIds: ["u"] }, push: false },
       true,

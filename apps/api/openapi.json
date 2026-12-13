@@ -10947,6 +10947,9 @@
               "canPost": {
                 "type": "boolean"
               },
+              "emailConfigured": {
+                "type": "boolean"
+              },
               "canPin": {
                 "type": "boolean"
               },
@@ -10985,6 +10988,9 @@
             "type": "integer"
           },
           "pushOff": {
+            "type": "integer"
+          },
+          "emailRecipients": {
             "type": "integer"
           }
         },
@@ -11138,6 +11144,9 @@
           "push": {
             "type": "boolean",
             "default": true
+          },
+          "forceEmail": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11224,6 +11233,36 @@
                   },
                   "recipients": {
                     "type": "integer"
+                  },
+                  "forceEmail": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "type": "object",
+                    "properties": {
+                      "pending": {
+                        "type": "integer"
+                      },
+                      "sent": {
+                        "type": "integer"
+                      },
+                      "failed": {
+                        "type": "integer"
+                      },
+                      "skipped": {
+                        "type": "integer"
+                      },
+                      "unknown": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "pending",
+                      "sent",
+                      "failed",
+                      "skipped",
+                      "unknown"
+                    ]
                   }
                 },
                 "required": [
@@ -33959,7 +33998,7 @@
         "tags": [
           "公告"
         ],
-        "description": "Posts an announcement to the audience's inbox and, when `push` is on, Web Push. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.\n\n**呼叫方式**：瀏覽器、Keyway CLI、API 權杖（`announcements:write`）　**限流**：每天 5 次（每人）；每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）",
+        "description": "Posts to the inbox, optionally pushes and queues individual email when `forceEmail` is selected and mail is configured. Members post 5 a day each and 60 a day together. Administrators post 10 an hour and 30 a day each. Only administrators can pin or address everyone. A 429 carries Retry-After.\n\n**呼叫方式**：瀏覽器、Keyway CLI、API 權杖（`announcements:write`）　**限流**：每天 5 次（每人）；每小時 10 次（每人）；每天 30 次（每人）；每天 60 次（全站）",
         "requestBody": {
           "description": "OK",
           "content": {

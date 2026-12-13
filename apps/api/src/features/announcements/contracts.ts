@@ -49,7 +49,20 @@ export const detailSchema = summarySchema
       people: z.array(person),
     }),
     /** Inbox always; push when the poster asked for it. */
-    delivery: z.object({ push: z.boolean(), recipients: z.number().int() }),
+    delivery: z.object({
+      push: z.boolean(),
+      recipients: z.number().int(),
+      forceEmail: z.boolean().optional(),
+      email: z
+        .object({
+          pending: z.number().int(),
+          sent: z.number().int(),
+          failed: z.number().int(),
+          skipped: z.number().int(),
+          unknown: z.number().int(),
+        })
+        .optional(),
+    }),
     can: z.object({ edit: z.boolean(), delete: z.boolean() }),
   })
   .openapi("Announcement");
@@ -82,6 +95,7 @@ export const createSchema = z
     audience: audienceSchema,
     /** Web Push to the audience (each recipient's 公告 switch still applies). */
     push: z.boolean().default(true),
+    forceEmail: z.boolean().optional(),
   })
   .strict()
   .openapi("CreateAnnouncement");
@@ -116,6 +130,7 @@ export const reachSchema = z
     recipients: z.number().int(),
     /** Of them, with 公告 push turned off. */
     pushOff: z.number().int(),
+    emailRecipients: z.number().int().optional(),
   })
   .openapi("AnnouncementReach");
 export const optionsSchema = z
@@ -127,6 +142,7 @@ export const optionsSchema = z
     /** What this person may choose when posting. */
     poster: z.object({
       canPost: z.boolean(),
+      emailConfigured: z.boolean().optional(),
       canPin: z.boolean(),
       canAddressAll: z.boolean(),
       hourlyLimit: z.number().int().nullable(),

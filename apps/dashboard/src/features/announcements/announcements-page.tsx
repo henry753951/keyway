@@ -1,12 +1,13 @@
+import { NavAddButton } from "@/ui/nav-actions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, Ellipsis, Megaphone, Settings2 } from "lucide-react";
+import { CheckCheck, Ellipsis, Megaphone, Plus, Settings2 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { ListToolbar } from "@/components/list-toolbar";
 import { PageState, useContentSwap, useRememberedCount } from "@/components/loading";
-import { EmptyState, NavButton, PageHeader } from "@/components/page-layout";
+import { EmptyState, PageHeader } from "@/components/page-layout";
 import { ListSkeleton } from "@/components/skeletons";
 import { Pane, PaneEmpty, PANES_QUERY, paneBar, SplitPanes } from "@/components/split-panes";
 import { Button } from "@/components/ui/button";
@@ -190,7 +191,13 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
               onPost={async (input) => {
                 const created = await createAnnouncement(input);
                 tourSucceeded("announce.post");
-                toast.success(created.recipients ? `已發佈給 ${created.recipients} 人` : "已發佈");
+                toast.success(
+                  input.forceEmail
+                    ? "已發佈，可在公告中查看寄件進度"
+                    : created.recipients
+                      ? `已發佈給 ${created.recipients} 人`
+                      : "已發佈",
+                );
                 await refresh();
                 replace({ name: "item", id: created.id });
               }}
@@ -298,9 +305,11 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         </DropdownMenuContent>
       </DropdownMenu>
       {canPost && (
-        <NavButton tour={tourAnchors.announceNew} onClick={() => go({ name: "new" })}>
-          新增
-        </NavButton>
+        <NavAddButton
+          label="新增公告"
+          tour={tourAnchors.announceNew}
+          onClick={() => go({ name: "new" })}
+        />
       )}
     </>
   );
@@ -373,6 +382,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
                   className="rounded-full"
                   onClick={() => go({ name: "new" })}
                 >
+                  <Plus aria-hidden />
                   新增公告
                 </Button>
               ) : undefined

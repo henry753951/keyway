@@ -5,13 +5,14 @@ import { takeHit, type RateLimit } from "../../lib/rate-limit.ts";
 import { announcementPosted } from "../notifications/catalog.ts";
 import { notify } from "../notifications/notify.ts";
 import type { AnnouncementCategoryKey } from "./categories.ts";
+import { emailAudience, emailProgress } from "./email.ts";
 import { excerpt } from "./markdown.ts";
 
 /**
  * 公告: only administrators can select everyone. Members can choose roles or people. Visibility
  * follows the audience as it is now (a role's new member sees its older posts); notifications go
  * to the audience as it was when posting. Administrators see and may delete every announcement;
- * only the author edits one. Delivery is the inbox and Web Push; there is no email.
+ * only the author edits one. Explicit email has its own address-checked delivery queue.
  */
 
 export type Viewer = { userId: string; roleKeys: readonly string[]; isAdmin: boolean };
@@ -107,7 +108,11 @@ export async function audienceReach(db: Db, posterId: string, audience: Audience
         },
       })
     : 0;
-  return { recipients: people.length, pushOff };
+  return {
+    recipients: people.length,
+    pushOff,
+    emailRecipients: (await emailAudience(db, posterId, audience)).length,
+  };
 }
 
 export type AnnouncementInput = {
@@ -118,7 +123,11 @@ export type AnnouncementInput = {
   maintenance: { start: string; end: string } | null;
   expiresAt: string | null;
 };
-export type NewAnnouncement = AnnouncementInput & { audience: Audience; push: boolean };
+export type NewAnnouncement = AnnouncementInput & {
+  audience: Audience;
+  push: boolean;
+  forceEmail?: boolean | undefined;
+};
 
 export type PostResult =
   | { ok: true; id: string; recipients: number }
@@ -175,6 +184,7 @@ export async function postAnnouncement(
           expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
           audienceAll: input.audience.all,
           push: input.push,
+          forceEmail: input.forceEmail ?? false,
           createdAt: now,
           ...(input.audience.all
             ? {}
@@ -190,6 +200,14 @@ export async function postAnnouncement(
         select: { id: true },
       });
       const recipients = await audienceMembers(tx, input.audience);
+      const emailRecipients = input.forceEmail
+        ? await emailAudience(tx, viewer.userId, input.audience)
+        : [];
+      if (emailRecipients.length)
+        await tx.announcementEmail.createMany({
+          data: emailRecipients.map((person) => ({ ...person, announcementId: created.id })),
+          skipDuplicates: true,
+        });
       const notified = await notify(tx, announcementPosted, {
         recipients,
         subject: { type: "announcement", id: created.id },
@@ -220,6 +238,8 @@ export async function postAnnouncement(
               : { roles: input.audience.roleIds.length, people: input.audience.userIds.length },
             recipients: reach,
             notified,
+            forceEmail: input.forceEmail ?? false,
+            emailRecipients: emailRecipients.length,
             push: input.push,
             pinned: input.pinned,
           },
@@ -302,17 +322,18 @@ export async function deletionImpact(db: Db, viewer: Viewer, id: string) {
   });
   if (!found) return "not_found" as const;
   if (found.authorId !== viewer.userId && !viewer.isAdmin) return "forbidden" as const;
-  const [notifications, unread, pending] = await Promise.all([
+  const [notifications, unread, pending, queuedEmails] = await Promise.all([
     db.notification.count({ where: subjectOf(id) }),
     db.notification.count({ where: { ...subjectOf(id), readAt: null, archivedAt: null } }),
     db.notificationDelivery.count({ where: { state: "PENDING", notification: subjectOf(id) } }),
+    db.announcementEmail.count({ where: { announcementId: id, state: "PENDING" } }),
   ]);
   return {
     recipients: found.recipientCount,
     reads: found._count.reads,
     notifications,
     unread,
-    pendingDeliveries: pending,
+    pendingDeliveries: pending + queuedEmails,
   };
 }
 
@@ -482,6 +503,7 @@ export async function announcementDetail(db: Db, viewer: Viewer, id: string, now
       ...listSelect,
       audienceAll: true,
       push: true,
+      forceEmail: true,
       recipientCount: true,
       roles: { select: { role: { select: { id: true, key: true, label: true } } } },
       people: { select: { user: { select: { id: true, username: true, displayName: true } } } },
@@ -500,7 +522,12 @@ export async function announcementDetail(db: Db, viewer: Viewer, id: string, now
       roles: row.roles.map(({ role }) => ({ id: role.id, name: roleName(role) })),
       people: row.people.map(({ user }) => user),
     },
-    delivery: { push: row.push, recipients: row.recipientCount },
+    delivery: {
+      push: row.push,
+      recipients: row.recipientCount,
+      forceEmail: row.forceEmail,
+      ...(row.forceEmail && (mine || viewer.isAdmin) ? { email: await emailProgress(db, id) } : {}),
+    },
     can: { edit: mine, delete: mine || viewer.isAdmin },
   };
 }
