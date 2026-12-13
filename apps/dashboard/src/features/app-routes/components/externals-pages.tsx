@@ -1,3 +1,5 @@
+import { tourSucceeded, cancelTour } from "@/features/tours/store";
+import { tourAnchors } from "@/features/tours/catalog";
 import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -155,6 +157,7 @@ export function ExternalsPage({
       <SaveFeedback route={route} sync={sync} className="-mt-2 mb-3" />
       <Section
         label="外部人員"
+        tour={tourAnchors.externalSettings}
         footer={
           unavailable
             ? externalErrors.guests_not_configured
@@ -195,7 +198,7 @@ export function ExternalsPage({
             title="訪客名單"
             value={counts ? `${counts.guests} 位` : undefined}
             {...link("guests")}
-            tour="externals-guests"
+            tour={tourAnchors.guestList}
           />
           <NavigationRow
             icon={Inbox}
@@ -437,7 +440,7 @@ export function GuestsPage({
         <ActionRow
           icon={UserRoundPlus}
           label="新增或邀請"
-          tour="externals-add"
+          tour={tourAnchors.addGuest}
           onClick={() => setAdding(true)}
         />
         <GroupState query={guests}>
@@ -478,10 +481,15 @@ export function GuestsPage({
         {(_, control) => (
           <AddGuestsSheet
             control={control}
-            onClose={() => setAdding(false)}
+            onClose={() => {
+              cancelTour("guest.invite");
+              setAdding(false);
+            }}
             onAdd={async (input) => {
               try {
                 const result = await addGuests(route.id, input);
+                if (result.added.length) tourSucceeded("guest.invite");
+                else cancelTour("guest.invite");
                 const parts = [
                   result.added.length ? `已新增 ${result.added.length} 位` : null,
                   result.existing.length ? `${result.existing.length} 位已在名單` : null,
@@ -528,7 +536,7 @@ function AddGuestsSheet({
   return (
     <EditSheet
       {...control}
-      tour="externals-sheet"
+      tour={tourAnchors.guestSheet}
       onOpenChange={(open) => !open && onClose()}
       title="新增或邀請"
       submitLabel={notify ? "邀請" : "新增"}

@@ -12,7 +12,7 @@ import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import { formatShortDate } from "@/lib/format-date";
 import { describeNasError, type NasItem } from "./admin-model";
-import { CopyButton } from "./copy-button";
+import { CopyRow } from "@/ui/list";
 import type { NasOverview } from "./client";
 
 type Tier = NasItem["tier"];
@@ -53,20 +53,16 @@ export function NasAccountDetail({
             : undefined
         }
       >
-        <Row
-          icon={HardDrive}
-          label={<code className="font-mono text-[14px] break-all">{item.username}</code>}
-          trailing={<CopyButton value={item.username} label="NAS 帳號" className="-mr-2" />}
-        />
+        <CopyRow icon={HardDrive} label="NAS 帳號" value={item.username} />
         {item.linked && <Row icon={Hash} label="DSM UID" value={item.nasUid ?? "—"} />}
         <Row
           icon={KeyRound}
           label="密碼"
           value={
-            item.linked
-              ? "由 DSM 管理"
-              : item.passwordSetAt
-                ? `${formatShortDate(item.passwordSetAt)} 設定`
+            item.passwordSetAt
+              ? `${formatShortDate(item.passwordSetAt)} 設定`
+              : item.linked
+                ? "由 DSM 管理"
                 : "尚未設定"
           }
           tone={item.linked || item.passwordSetAt ? "default" : "muted"}

@@ -1,3 +1,4 @@
+import { tourAnchors } from "@/features/tours/catalog";
 import {
   CircleCheck,
   CircleSlash,
@@ -369,6 +370,7 @@ export function AccessRows({
       <Row
         icon={UserRoundPlus}
         label="外部人員"
+        tour={tourAnchors.accessExternals}
         value={policy.externals.enabled ? "開啟" : "關閉"}
         {...link("externals")}
       />

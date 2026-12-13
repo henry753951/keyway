@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { isTourId, tourById, type TourId } from "./catalog";
+import { isTourId, tourById, tours, type TourId } from "./catalog";
 import { advance, begin, type TourDef, type TourEvent, type TourState } from "./model";
 
 /*
@@ -64,6 +64,9 @@ export function tourEvent(event: TourEvent) {
 
 export const tourSucceeded = (id: TourId) => tourEvent({ type: "success", id });
 export const endTour = () => tourEvent({ type: "end" });
+export function cancelTour(id: TourId) {
+  if (running?.def.id === id) endTour();
+}
 
 /** Clears a tour that has finished showing its ending. */
 export function clearTour() {
@@ -98,6 +101,16 @@ export const useTourAvailable = (id: string) =>
     () => tourAvailable(id),
     () => false,
   );
+
+/** Recompute the visible tour list when the signed-in person's roles change. */
+export function useOfferedTours() {
+  const current = useSyncExternalStore(
+    subscribe,
+    () => context,
+    () => null,
+  );
+  return current ? tours.filter((tour) => tour.available?.({ roles: current.roles }) ?? true) : [];
+}
 
 /** For tests. */
 export function resetTours() {

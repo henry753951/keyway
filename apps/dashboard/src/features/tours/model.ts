@@ -119,12 +119,17 @@ export function advance(def: TourDef, state: TourState, event: TourEvent): TourS
   if (!step) return { ...state, status: "ended" };
   if (event.type === "success")
     return event.id === def.id && step.until.kind === "success" ? forward(def, state) : state;
-  // In save flows every page is a step. Back to the chooser rewinds, leaving cancels.
+  // Save flows may open a sheet over the last page. Repeated path events there must not rewind the sheet.
   if (event.type === "path" && def.steps.at(-1)?.until.kind === "success") {
     const index =
       event.pathname === def.start ? 0 : def.steps.findIndex((item) => finishes(item, event)) + 1;
     if (index === 0 && (state.index > 0 || event.pathname !== def.start))
       return { ...state, status: "ended" };
+    if (
+      index < state.index &&
+      def.steps.slice(index, state.index).every((item) => item.until.kind === "visible")
+    )
+      return state;
     return index === state.index ? state : { ...state, index };
   }
   if (event.type === "timeout")
