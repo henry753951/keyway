@@ -14,7 +14,6 @@ const config = readConfig({
   OTP_SECRET: "fixture-only-".repeat(4),
   SYNC_GITHUB_APP_ID: "1",
   SYNC_GITHUB_INSTALLATION_ID: "2",
-  SYNC_GITHUB_PRIVATE_KEY_PEM: "fixture-only-not-used",
   SYNC_GITHUB_MEMBERSHIP_ENABLED: "true",
   SYNC_GITHUB_ORG: "example-org",
 });

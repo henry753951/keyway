@@ -38,6 +38,8 @@ test("NAS 帳號: tier and state filter, problems first unless sorted by name", 
     userStatus: "ACTIVE",
     version: 1,
     passwordSetAt: null,
+    linked: false,
+    nasUid: null,
     errorCode: null,
     ...extra,
   });

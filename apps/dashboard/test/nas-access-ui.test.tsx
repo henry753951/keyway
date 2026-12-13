@@ -6,6 +6,7 @@ import type { AdminUser } from "../src/api/contract";
 import { TooltipProvider } from "../src/components/ui/tooltip";
 import { ReauthProvider } from "../src/features/account/reauth/reauth-context";
 import { NasAdminPage } from "../src/features/nas/admin-page";
+import { NasAccountPage } from "../src/features/nas/account-page";
 import type { NasConnection } from "../src/features/nas/connection-client";
 import type { NasOverview } from "../src/features/nas/client";
 import { NewUserView, wizardSteps } from "../src/features/users/components/new-user";
@@ -125,6 +126,8 @@ function nasData(automaticSync: boolean, appDeletedAt: string | null = null): Na
         userStatus: "PENDING",
         version: 1,
         passwordSetAt: null,
+        linked: false,
+        nasUid: null,
         errorCode: "nas_unavailable",
       },
     ],
@@ -252,4 +255,46 @@ test("a NAS app deleted from the directory is recreated from NAS settings, with 
   const fresh = renderNas("/admin/nas/settings", nasData(true));
   expect(fresh).toContain("設定 NAS 單一登入");
   expect(fresh).not.toContain("重新建立");
+});
+
+test("linked NAS accounts keep the DSM UID and local permissions, including pending members", () => {
+  const data = nasData(true);
+  const item = data.items[0]!;
+  Object.assign(item, { linked: true, nasUid: 1047, status: "APPLYING", errorCode: null });
+  const list = renderNas("/admin/nas", data);
+  expect(list).toContain("UID 1047");
+  expect(list).toContain("待啟用");
+  const detail = renderNas(`/admin/nas/${id}`, data);
+  for (const text of ["DSM UID", "1047", "由 DSM 管理", "原 NAS 帳號維持不變", "NAS 存取"])
+    expect(detail).toContain(text);
+  for (const text of ['aria-label="NAS 身分"', "keyway-members", "尚未設定", "自動開通"])
+    expect(detail).not.toContain(text);
+});
+
+test("linked accounts cannot reach password controls or vault through a bookmarked password URL", () => {
+  for (const pathname of ["/account/nas", "/account/nas/password"]) {
+    Object.defineProperty(globalThis, "window", {
+      value: Object.assign(new EventTarget(), { location: { pathname } }),
+      configurable: true,
+    });
+    const data = nasData(true);
+    const client = new QueryClient();
+    client.setQueryData(["nas", "me"], {
+      configured: true,
+      dsmUrl: data.dsmUrl,
+      smbPath: null,
+      account: {
+        ...data.items[0],
+        linked: true,
+        nasUid: 1047,
+        status: "ACTIVE",
+        passwordSetAt: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    const html = render(<NasAccountPage />, client);
+    for (const text of ["DSM UID", "1047", "沿用原有 SMB 密碼", "開啟 NAS 網頁版"])
+      expect(html).toContain(text);
+    for (const text of ["直接登入", "更換 SMB 密碼", "設定 SMB 密碼", "查看密碼", "加密保存"])
+      expect(html).not.toContain(text);
+  }
 });

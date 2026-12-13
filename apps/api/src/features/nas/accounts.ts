@@ -197,6 +197,8 @@ export function acceptablePassword(
 }
 export const accountView = (account: NasAccount) => ({
   userId: account.userId,
+  linked: account.linkedFingerprint != null,
+  nasUid: account.nasUid,
   username: account.username,
   tier: account.tier,
   status: account.status,

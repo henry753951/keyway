@@ -23,7 +23,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { useResource } from "@/hooks/use-resource";
 import { useNestedPages } from "@/lib/nested-pages";
-import { cn } from "@/lib/utils";
 import { inboxKey, unreadKey } from "../notifications/notification-bell";
 import { AnnouncementDetail } from "./announcement-detail";
 import { AnnouncementList } from "./announcement-list";
@@ -307,6 +306,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   );
   const header = (
     <PageHeader
+      layout={desktop ? "pane" : "page"}
       breadcrumbs={[root, { label: "公告", href: "/announcements" }]}
       title="公告"
       info="成員與管理員發給大家的更新、新功能與維護時間。"
@@ -316,6 +316,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
   );
   const toolbar = (
     <ListToolbar
+      placement={desktop ? "bar" : "page"}
       search={{ value: query.q, onChange: (q) => setQuery({ q }), placeholder: "搜尋公告" }}
       filters={[
         {
@@ -396,29 +397,26 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     return (
       <ViewTransition viewKey="panes" depth={0} viewportFixed>
         <SplitPanes columns="grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
-          <Pane
-            aria-label="公告"
-            bar={
-              <div className={cn(paneBar, "justify-between")}>
-                <h1 className="min-w-0 truncate text-[17px] font-semibold">公告</h1>
-                <div className="flex shrink-0 items-center gap-1">{actions}</div>
-              </div>
-            }
-            subBar={<div className="px-4 pb-3">{toolbar}</div>}
-          >
+          <Pane aria-label="公告" bar={header} subBar={toolbar}>
             <div className="px-2 py-3">{listBody}</div>
           </Pane>
           <Pane aria-label="閱讀" bodyRef={readerBody}>
             {/* Every post rises in place, the first one too: the empty reader is a view of the
                 same stage. */}
-            <ViewTransition viewKey={view.name === "item" ? `item/${view.id}` : "none"} depth={0}>
+            <ViewTransition
+              viewKey={view.name === "item" ? `item/${view.id}` : "none"}
+              depth={0}
+              fill
+            >
               {view.name === "item" ? (
                 reader(true)
               ) : (
-                <>
+                <div className="flex flex-1 flex-col">
                   <div className={paneBar} aria-hidden />
-                  <PaneEmpty icon={<Megaphone />} title="選擇一則公告" />
-                </>
+                  <div className="grid min-h-0 flex-1">
+                    <PaneEmpty icon={<Megaphone />} title="選擇一則公告" />
+                  </div>
+                </div>
               )}
             </ViewTransition>
           </Pane>

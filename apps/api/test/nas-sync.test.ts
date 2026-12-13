@@ -8,13 +8,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { nasMarker, nasUsername, renameNasAccount } from "../src/features/nas/accounts.ts";
+import { linkedFingerprint } from "../src/features/nas/linked.ts";
 import { reconcileNasUser, startNasSync } from "../src/features/nas/sync.ts";
 import type { NasAccount, User } from "../src/generated/prisma/client.ts";
 import { readConfig } from "../src/lib/config.ts";
 import type { Db } from "../src/lib/db.ts";
 import { notificationFakes } from "./notification-fakes.ts";
 
-type RemoteUser = { name: string; uid: number; description: string; expired: string };
+type RemoteUser = {
+  name: string;
+  uid: number;
+  description: string;
+  expired: string;
+  email?: string;
+};
+const session = { sid: "fake-session", synotoken: "fake-token" };
 type Call = {
   api: string;
   method: string;
@@ -73,7 +81,9 @@ async function fixture(
     ["unrelated", new Set<string>()],
   ]);
   const calls: Call[] = [];
+  const edits: Record<string, string>[] = [];
   let nextUid = 2000;
+  let ignoreEdit = false;
   let dropRename = false;
   let failGroup = false;
   let failAudit = false;
@@ -92,7 +102,18 @@ async function fixture(
     const reply = (data: unknown = {}) => res.end(JSON.stringify({ success: true, data }));
     const error = (code: number) => res.end(JSON.stringify({ success: false, error: { code } }));
     res.setHeader("content-type", "application/json");
-    if (api === "SYNO.API.Auth" && method === "login") return reply({ sid: "fake-session" });
+    if (req.url?.includes("?") || form.has("_sid") || form.has("SynoToken")) {
+      unexpected.push("DSM credentials belong in headers only");
+      return error(119);
+    }
+    if (api === "SYNO.API.Auth" && method === "login") return reply(session);
+    if (
+      req.headers.cookie !== "id=" + session.sid ||
+      req.headers["x-syno-token"] !== session.synotoken
+    ) {
+      unexpected.push("missing DSM session cookie or anti-CSRF header");
+      return error(119);
+    }
     if (api === "SYNO.API.Auth" && method === "logout") return reply();
     if (api === "SYNO.Core.User") {
       const user = users.get(name ?? "");
@@ -120,7 +141,12 @@ async function fixture(
         return reply();
       }
       if (method === "set") {
+        edits.push(Object.fromEntries(form));
         if (!user) return error(3106);
+        if (ignoreEdit) {
+          ignoreEdit = false;
+          return reply();
+        }
         const target = form.get("new_name");
         if (target) {
           if (users.has(target)) return error(400);
@@ -135,6 +161,7 @@ async function fixture(
           }
         }
         if (form.has("expired")) user.expired = form.get("expired")!;
+        if (form.has("email")) user.email = form.get("email")!;
         return reply();
       }
     }
@@ -251,6 +278,7 @@ async function fixture(
         state.account = {
           ...data,
           nasUid: null,
+          linkedFingerprint: null,
           status: "APPLYING",
           version: 1,
           passwordSetAt: null,
@@ -338,6 +366,34 @@ async function fixture(
     users,
     groups,
     calls,
+    edits,
+    ignoreNextEdit: () => {
+      ignoreEdit = true;
+    },
+    async link() {
+      const remote = {
+        name: "legacy.member",
+        uid: 3041,
+        description: "Original directory ID 28",
+        expired: "normal",
+        email: user.email,
+      };
+      users.set(remote.name, remote);
+      groups.get("administrators")!.add(remote.name);
+      groups.get("unrelated")!.add(remote.name);
+      const row = await models.nasAccount.create({
+        data: { userId: user.id, username: remote.name, tier: "MEMBER" },
+      });
+      state.account = {
+        ...row,
+        linkedFingerprint: linkedFingerprint(config, user.id, remote),
+        nasUid: remote.uid,
+        status: "ACTIVE",
+        appliedEmail: remote.email,
+        verifiedAt: new Date(0),
+      };
+      return remote;
+    },
     audits,
     sql,
     notifications: notices.notifications,
@@ -362,6 +418,155 @@ async function fixture(
     },
   };
 }
+
+test("linked accounts keep their original identity and permissions when the Keyway profile changes", async (t) => {
+  const f = await fixture(t);
+  const remote = await f.link();
+  const before = structuredClone(remote);
+  const groups = structuredClone(f.groups);
+  f.user.username = "new-keyway-name";
+  await f.reconcile();
+  assert.equal(f.state.account!.status, "ACTIVE");
+  assert.ok(f.calls.some((call) => call.method === "get"));
+  assert.deepEqual(f.edits, []);
+  f.user.email = "new@example.test";
+  await f.reconcile();
+  assert.equal(f.state.account!.appliedEmail, f.user.email);
+  f.state.account!.verifiedAt = new Date(0);
+  await f.reconcile();
+  assert.deepEqual(f.edits, [
+    {
+      api: "SYNO.Core.User",
+      method: "set",
+      version: "1",
+      name: before.name,
+      email: f.user.email,
+      notify_by_email: "false",
+    },
+  ]);
+  assert.deepEqual(remote, { ...before, email: f.user.email });
+  assert.equal(f.state.account!.username, before.name);
+  assert.equal(f.state.account!.nasUid, before.uid);
+  assert.deepEqual(f.groups, groups);
+  assert.ok(f.calls.every(({ method }) => ["get", "login", "logout", "set"].includes(method)));
+});
+
+test("pending linked users remain untouched until activation, including after taking the lease", async (t) => {
+  for (const afterClaim of [false, true]) {
+    const f = await fixture(t);
+    const remote = await f.link();
+    const before = structuredClone(remote);
+    f.user.email = "waiting@example.test";
+    if (afterClaim)
+      f.afterNextCommit(() => {
+        f.user.status = "PENDING";
+      });
+    else f.user.status = "PENDING";
+    await f.reconcile();
+    assert.deepEqual(f.edits, []);
+    assert.deepEqual(remote, before);
+    assert.equal(f.state.account!.leaseToken, null);
+    f.user.status = "ACTIVE";
+    await f.reconcile();
+    assert.equal(remote.email, f.user.email);
+    assert.equal(f.state.account!.status, "ACTIVE");
+  }
+});
+
+test("only explicit revocation expires a linked user, preserving unrelated groups and original credentials", async (t) => {
+  for (const action of ["disable", "revoke", "revoke-pending"]) {
+    const f = await fixture(t);
+    const remote = await f.link();
+    const before = structuredClone(remote);
+    const groups = structuredClone(f.groups);
+    if (action === "disable") f.user.status = "DISABLED";
+    else f.user.nasTier = null;
+    if (action === "revoke-pending") f.user.status = "PENDING";
+    f.user.email = "ignored@example.test";
+    await f.reconcile();
+    assert.equal(f.state.account!.status, "DISABLED");
+    await f.reconcile();
+    f.user.status = "ACTIVE";
+    f.user.nasTier = "MEMBER";
+    await f.reconcile();
+    assert.notEqual(f.state.account!.status, "ACTIVE");
+    assert.deepEqual(f.edits, [
+      {
+        api: "SYNO.Core.User",
+        method: "set",
+        version: "1",
+        name: before.name,
+        expired: "now",
+      },
+    ]);
+    assert.deepEqual(remote, { ...before, expired: "now" });
+    assert.deepEqual(f.groups, groups);
+    assert.ok(f.calls.every(({ method }) => ["get", "login", "logout", "set"].includes(method)));
+  }
+});
+
+test("linked sync verifies writes against DSM even after an apparent success", async (t) => {
+  for (const change of ["email", "disable"]) {
+    const f = await fixture(t);
+    const remote = await f.link();
+    const before = structuredClone(remote);
+    if (change === "disable") f.user.status = "DISABLED";
+    else f.user.email = "edited@example.test";
+    f.ignoreNextEdit();
+    await f.reconcile();
+    assert.equal(f.edits.length, 1);
+    assert.deepEqual(remote, before);
+    assert.equal(f.state.account!.status, "ERROR");
+    assert.equal(f.state.account!.appliedEmail, before.email);
+    assert.ok(f.state.account!.nextAttemptAt);
+  }
+});
+
+test("linked refresh and revocation reject missing, replaced or changed accounts without any writes", async (t) => {
+  for (const fault of [
+    "missing",
+    "name",
+    "uid",
+    "marker",
+    "origin",
+    "owner",
+    "connector",
+    "disabled",
+  ]) {
+    const f = await fixture(t);
+    const remote = await f.link();
+    const row = f.state.account!;
+    if (fault === "missing") f.users.clear();
+    if (fault === "name") remote.name = "someone-else";
+    if (fault === "uid") remote.uid++;
+    if (fault === "marker") remote.description += " edited";
+    if (fault === "connector") f.config.NAS_API_USERNAME = remote.name.toUpperCase();
+    if (fault === "owner")
+      row.linkedFingerprint = linkedFingerprint(f.config, randomUUID(), remote);
+    if (fault === "disabled") remote.expired = "now";
+    if (fault === "origin")
+      row.linkedFingerprint = linkedFingerprint(
+        { ...f.config, NAS_API_ORIGIN: "https://other.example.test" },
+        f.user.id,
+        remote,
+      );
+    f.user.email = "changed@example.test";
+    const before = structuredClone(f.users);
+    await f.reconcile();
+    assert.equal(f.state.account!.status, "ERROR", fault);
+    assert.ok(f.state.account!.errorCode, fault);
+    if (fault !== "disabled") {
+      f.user.nasTier = null;
+      await f.reconcile();
+      assert.equal(f.state.account!.status, "ERROR", fault);
+    }
+    assert.deepEqual(f.users, before, fault);
+    assert.ok(
+      f.calls.every(({ method }) => ["login", "get", "logout"].includes(method)),
+      fault,
+    );
+  }
+});
 
 test("configured groups and prefix are the only ones Keyway writes", async (t) => {
   const f = await fixture(t, {
@@ -622,7 +827,7 @@ test("rename fails closed on invalid targets, unexpected owner, UID changes and 
   await f.reconcile();
   const account = { ...f.state.account! };
   const target = nasUsername(f.config, f.user.id, "new", account.username);
-  const sid = { sid: "fake-session" };
+  const sid = session;
   const calls = f.calls.length;
   for (const invalid of [
     "student",
@@ -676,7 +881,7 @@ test("lost-response recovery rejects target with another UID or non-exact owner 
   ]) {
     f.users.set(target, { ...original, ...changed, name: target });
     await assert.rejects(
-      renameNasAccount(f.config, { sid: "fake-session" }, account, target),
+      renameNasAccount(f.config, session, account, target),
       /nas_account_not_owned/,
     );
   }

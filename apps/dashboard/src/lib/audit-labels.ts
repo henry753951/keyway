@@ -119,6 +119,7 @@ const actions: Record<string, string> = {
   "app.consent.revoke": "撤銷應用授權",
   "bootstrap.admin": "初始化第一位管理員",
   // NAS
+  "nas.link": "綁定既有 NAS 帳號",
   "nas.sync": "同步 NAS 帳號",
   "nas.connection.save": "連接 NAS",
   "nas.connection.disconnect": "中斷 NAS 連線",

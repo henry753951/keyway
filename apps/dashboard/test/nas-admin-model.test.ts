@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import type { NasOverview } from "../src/features/nas/client";
 import {
   matchesNasFilter,
+  nasQueryDefaults,
+  filterNasItems,
   nasNotice,
   nasViewPath,
   parseNasView,
@@ -20,6 +22,8 @@ const item = (extra: Partial<NasItem> = {}): NasItem => ({
   userStatus: "ACTIVE",
   version: 1,
   passwordSetAt: null,
+  linked: false,
+  nasUid: null,
   errorCode: null,
   ...extra,
 });
@@ -97,4 +101,11 @@ test("at most one notice, the most pressing first, and none when all is well", (
     text: "NAS 登入已刪除，需要重新建立。",
     action: "settings",
   });
+});
+
+test("the linked UID is searchable and pending accounts do not appear under active", () => {
+  const linked = item({ linked: true, nasUid: 2345, userStatus: "PENDING" });
+  expect(matchesNasFilter(linked, "all", "2345")).toBe(true);
+  expect(filterNasItems([linked], { ...nasQueryDefaults, state: "PENDING" })).toEqual([linked]);
+  expect(filterNasItems([linked], { ...nasQueryDefaults, state: "ACTIVE" })).toEqual([]);
 });

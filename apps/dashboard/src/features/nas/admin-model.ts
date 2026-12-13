@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/status-text";
-import type { NasOverview } from "./client";
+import { nasStatus, type NasOverview } from "./client";
 
 /** The NAS admin pages, from the URL below /admin/nas. */
 export const NAS_BASE = "/admin/nas";
@@ -74,8 +74,8 @@ export function matchesNasFilter(item: NasItem, filter: NasFilter, query: string
   if (filter === "problem" && !needsAttention(item)) return false;
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  return [item.displayName, item.keywayUsername, item.username].some((value) =>
-    value.toLowerCase().includes(needle),
+  return [item.displayName, item.keywayUsername, item.username, item.nasUid?.toString() ?? ""].some(
+    (value) => value.toLowerCase().includes(needle),
   );
 }
 
@@ -95,6 +95,21 @@ export const nasTone: Record<NasItem["status"], StatusTone> = {
   DISABLED: "quiet",
 };
 
+function nasDisplayState(item: NasItem) {
+  if (
+    item.linked &&
+    item.userStatus === "PENDING" &&
+    (item.status === "ACTIVE" || item.status === "APPLYING")
+  )
+    return "PENDING";
+  return item.status;
+}
+
+export function nasBadge(item: NasItem) {
+  if (nasDisplayState(item) === "PENDING") return { label: "待啟用", tone: "pending" } as const;
+  return { label: nasStatus[item.status], tone: nasTone[item.status] };
+}
+
 const errorText: Record<string, string> = {
   nas_not_configured: "NAS 連線尚未設定。",
   nas_unavailable: "連不上 NAS。",
@@ -102,8 +117,9 @@ const errorText: Record<string, string> = {
   nas_invalid_response: "NAS 的回應格式不符，沒有變更帳號。",
   nas_response_limit: "NAS 的回應超過上限。",
   nas_username_exists: "NAS 上已有同名帳號，且不是 Keyway 建立的。",
-  nas_account_not_owned: "NAS 上的帳號不是 Keyway 建立的，Keyway 不會接手。",
+  nas_account_not_owned: "NAS 帳號識別資料不符，請核對原帳號。",
   nas_account_recovery_incomplete: "NAS 帳號太多，無法確認是哪一個。",
+  nas_linked_disabled: "原帳號已停用，請在 DSM 確認。",
   nas_account_missing: "NAS 上找不到這個帳號。",
   nas_group_update_failed: "NAS 沒有接受群組變更。",
   nas_group_verification_failed: "群組變更後核對不符。",
@@ -146,7 +162,7 @@ export function nasNotice(
 export type NasQuery = {
   q: string;
   tier: "all" | NasItem["tier"];
-  state: "all" | NasItem["status"];
+  state: "all" | ReturnType<typeof nasDisplayState>;
   sort: "attention" | "name";
 };
 export const nasQueryDefaults: NasQuery = { q: "", tier: "all", state: "all", sort: "attention" };
@@ -158,7 +174,7 @@ export function normalizeNasQuery(query: NasQuery): NasQuery {
   return {
     q: query.q,
     tier: pick(query.tier, ["all", "MEMBER", "ADMIN"], "all"),
-    state: pick(query.state, ["all", "ACTIVE", "APPLYING", "ERROR", "DISABLED"], "all"),
+    state: pick(query.state, ["all", "PENDING", "ACTIVE", "APPLYING", "ERROR", "DISABLED"], "all"),
     sort: pick(query.sort, ["attention", "name"], "attention"),
   };
 }
@@ -175,7 +191,7 @@ export function filterNasItems(items: readonly NasItem[], query: NasQuery): NasI
   return ordered.filter(
     (item) =>
       (query.tier === "all" || item.tier === query.tier) &&
-      (query.state === "all" || item.status === query.state) &&
+      (query.state === "all" || nasDisplayState(item) === query.state) &&
       matchesNasFilter(item, "all", query.q),
   );
 }

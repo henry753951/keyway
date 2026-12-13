@@ -17,13 +17,13 @@ import {
   nasParent,
   nasStatusLine,
   nasTabOf,
-  nasTone,
+  nasBadge,
   nasViewPath,
   parseNasView,
   type NasTab,
 } from "./admin-model";
 import { NasMissing, NasSettingsView, NasSso } from "./admin-settings";
-import { getNasOverview, nasStatus, type NasOverview } from "./client";
+import { getNasOverview, type NasOverview } from "./client";
 
 const root: Crumb = { label: "管理主控台", href: "/admin" };
 const tabLabel: Record<NasTab, string> = { accounts: "帳號", settings: "設定" };
@@ -117,9 +117,7 @@ export function NasAdminPage({ currentUserId = "" }: { currentUserId?: string })
                 "NAS 帳號"
               )
             }
-            status={
-              item && <StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />
-            }
+            status={item && <StatusText {...nasBadge(item)} />}
             info={item ? `NAS 帳號 ${item.username}` : undefined}
             refreshing={refreshing}
           />

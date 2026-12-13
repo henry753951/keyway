@@ -7358,6 +7358,15 @@
             "type": "string",
             "format": "uuid"
           },
+          "linked": {
+            "type": "boolean"
+          },
+          "nasUid": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "username": {
             "type": "string"
           },
@@ -7396,6 +7405,8 @@
         },
         "required": [
           "userId",
+          "linked",
+          "nasUid",
           "username",
           "tier",
           "status",

@@ -19,9 +19,7 @@ export function inventoryTarget(config: Config, _provider: Provider): string | n
 }
 export function inventoryConfigured(config: Config, _provider: Provider): boolean {
   return Boolean(
-    config.SYNC_GITHUB_APP_ID &&
-    config.SYNC_GITHUB_INSTALLATION_ID &&
-    config.SYNC_GITHUB_PRIVATE_KEY_PEM,
+    config.SYNC_GITHUB_ORG && config.SYNC_GITHUB_APP_ID && config.SYNC_GITHUB_INSTALLATION_ID,
   );
 }
 
@@ -188,13 +186,14 @@ export async function githubInstallationToken(
   permission: "read" | "write" = "read",
   send = fetch,
 ): Promise<string> {
+  if (!config.SYNC_GITHUB_PRIVATE_KEY_PEM) throw new InventoryError("not_configured", 900);
   const now = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({})
     .setProtectedHeader({ alg: "RS256" })
     .setIssuedAt(now - 60)
     .setExpirationTime(now + 540)
     .setIssuer(config.SYNC_GITHUB_APP_ID!)
-    .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM!.replaceAll("\\n", "\n")));
+    .sign(createPrivateKey(config.SYNC_GITHUB_PRIVATE_KEY_PEM.replaceAll("\\n", "\n")));
   const get = transport("https://api.github.com", signal, send);
   const installation = z
     .object({ account: z.object({ login: z.string() }), target_type: z.literal("Organization") })

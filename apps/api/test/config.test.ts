@@ -35,8 +35,8 @@ const oidc: Env = {
 const githubApp: Env = {
   SYNC_GITHUB_APP_ID: "123",
   SYNC_GITHUB_INSTALLATION_ID: "456",
-  SYNC_GITHUB_PRIVATE_KEY_PEM: "-----BEGIN PRIVATE KEY-----",
 };
+const signingKey = { SYNC_GITHUB_PRIVATE_KEY_PEM: "test-only" };
 const githubSync: Env = { SYNC_GITHUB_ORG: "example-lab", ...githubApp };
 
 /** Every setting given, the way a full deployment would. */
@@ -288,7 +288,6 @@ const groups: Record<string, Case[]> = {
     invalid("App without organization", { ...base, ...githubApp }, ["SYNC_GITHUB_ORG"]),
     invalid("App ID alone", { ...base, SYNC_GITHUB_ORG: "lab", SYNC_GITHUB_APP_ID: "1" }, [
       "SYNC_GITHUB_INSTALLATION_ID",
-      "SYNC_GITHUB_PRIVATE_KEY_PEM",
     ]),
     invalid("membership without App", { ...base, SYNC_GITHUB_MEMBERSHIP_ENABLED: "true" }, [
       "SYNC_GITHUB_MEMBERSHIP_ENABLED",
@@ -456,12 +455,31 @@ test("readConfig returns every setting it was given, coerced", () => {
   });
 });
 
+test("the web API drops the worker signing key even in a shared environment", () => {
+  const config = readConfig(env({ ...full, ...signingKey }));
+  assert.equal("SYNC_GITHUB_PRIVATE_KEY_PEM" in config, false);
+  assert.equal(config.SYNC_GITHUB_APP_ID, githubSync.SYNC_GITHUB_APP_ID);
+});
 const inventoryBase: Env = { DATABASE_URL: base.DATABASE_URL! };
 
 const inventoryCases: Case[] = [
   valid("database alone", inventoryBase),
-  valid("App and organization", { ...inventoryBase, ...githubSync, SYNC_INTERVAL_MINUTES: "30" }),
-  invalid("App without organization", { ...inventoryBase, ...githubApp }, ["SYNC_GITHUB_ORG"]),
+  valid("App and organization", {
+    ...inventoryBase,
+    ...githubSync,
+    ...signingKey,
+    SYNC_INTERVAL_MINUTES: "30",
+  }),
+  invalid("worker without key", { ...inventoryBase, ...githubSync }, [
+    "SYNC_GITHUB_PRIVATE_KEY_PEM",
+  ]),
+  invalid("worker key without identifiers", { ...inventoryBase, ...signingKey }, [
+    "SYNC_GITHUB_APP_ID",
+    "SYNC_GITHUB_INSTALLATION_ID",
+  ]),
+  invalid("App without organization", { ...inventoryBase, ...githubApp, ...signingKey }, [
+    "SYNC_GITHUB_ORG",
+  ]),
   invalid("partial App", { ...inventoryBase, SYNC_GITHUB_ORG: "lab", SYNC_GITHUB_APP_ID: "1" }, [
     "SYNC_GITHUB_INSTALLATION_ID",
   ]),
@@ -486,10 +504,11 @@ for (const { name, env: source, ok, mentions } of inventoryCases) {
 }
 
 test("readInventoryConfig ignores identity settings", () => {
-  const config = readInventoryConfig(env({ ...full, SYNC_INTERVAL_MINUTES: "15" }));
+  const config = readInventoryConfig(env({ ...full, ...signingKey, SYNC_INTERVAL_MINUTES: "15" }));
   assert.deepEqual(config, {
     DATABASE_URL: full.DATABASE_URL,
     ...githubSync,
+    ...signingKey,
     SYNC_GITHUB_MEMBERSHIP_ENABLED: true,
     SYNC_GITHUB_ADMIN_TEAM: "admins",
     SYNC_INTERVAL_MINUTES: 15,

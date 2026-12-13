@@ -1,4 +1,4 @@
-import { HardDrive, KeyRound, Power, ShieldCheck, UserRound, UsersRound } from "lucide-react";
+import { HardDrive, Hash, KeyRound, Power, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { getUser, updateUser, type UpdateUserInput } from "@/api/client";
@@ -48,7 +48,7 @@ export function NasAccountDetail({
       <InsetGroup
         caption="帳號"
         footnote={
-          !item.passwordSetAt && item.status === "ACTIVE"
+          !item.linked && !item.passwordSetAt && item.status === "ACTIVE"
             ? "本人在「NAS 帳號」設定密碼後，才能用 SMB 或 DSM 登入。"
             : undefined
         }
@@ -58,11 +58,18 @@ export function NasAccountDetail({
           label={<code className="font-mono text-[14px] break-all">{item.username}</code>}
           trailing={<CopyButton value={item.username} label="NAS 帳號" className="-mr-2" />}
         />
+        {item.linked && <Row icon={Hash} label="DSM UID" value={item.nasUid ?? "—"} />}
         <Row
           icon={KeyRound}
           label="密碼"
-          value={item.passwordSetAt ? `${formatShortDate(item.passwordSetAt)} 設定` : "尚未設定"}
-          tone={item.passwordSetAt ? "default" : "muted"}
+          value={
+            item.linked
+              ? "由 DSM 管理"
+              : item.passwordSetAt
+                ? `${formatShortDate(item.passwordSetAt)} 設定`
+                : "尚未設定"
+          }
+          tone={item.linked || item.passwordSetAt ? "default" : "muted"}
         />
         <Row
           icon={UserRound}
@@ -102,7 +109,10 @@ function SyncState({
       (desired !== null && (item.status === "DISABLED" || desired !== item.tier)));
   let note: string | null = null;
   if (item.status === "ERROR") note = `${describeNasError(item.errorCode)}系統會自動重試。`;
-  else if (pendingUser) note = "帳號待啟用，驗證 Email 後自動開通。";
+  else if (pendingUser && desired !== null)
+    note = item.linked
+      ? "Keyway 帳號待啟用，原 NAS 帳號維持不變。"
+      : "帳號待啟用，驗證 Email 後自動開通。";
   else if (item.status === "APPLYING" || waiting) note = "已儲存，等待同步到 NAS。";
   // The state itself is in the page header; this says what happens next.
   if (!note) return null;
@@ -152,15 +162,25 @@ function AccessRows({
   }
 
   const next = pending?.tier ?? null;
-  const consequence =
-    next === "ADMIN"
+  const consequence = item.linked
+    ? next === null
+      ? "同步時會停用原 DSM 帳號，保留權限與檔案。"
+      : "若原帳號已停用，請另在 DSM 啟用。"
+    : next === "ADMIN"
       ? "此人將能管理 DSM 與所有共享資料夾。"
       : next === null
         ? "既有帳號與檔案保留。"
         : "";
   return (
     <>
-      <InsetGroup caption="權限" info="與 Keyway 角色分開設定；變更後系統自動同步到 NAS。">
+      <InsetGroup
+        caption="權限"
+        info={
+          item.linked
+            ? "原有群組和資料夾權限由 DSM 管理。停用後需在 DSM 另行啟用。"
+            : "與 Keyway 角色分開設定；變更後系統自動同步到 NAS。"
+        }
+      >
         <ToggleRow
           icon={Power}
           label="NAS 存取"
@@ -168,27 +188,36 @@ function AccessRows({
           disabled={!ready}
           onChange={(on) => setPending({ tier: on ? shownTier : null })}
         />
-        <Row
-          icon={ShieldCheck}
-          label="身分"
-          trailing={
-            <Segmented
-              label="NAS 身分"
-              value={shownTier}
-              disabled={!ready || desired === null}
-              options={[
-                { value: "MEMBER", label: "成員" },
-                { value: "ADMIN", label: "管理員" },
-              ]}
-              onChange={(tier) => tier !== desired && setPending({ tier })}
+        {item.linked ? (
+          <>
+            <Row icon={ShieldCheck} label="綁定時身分" value={tierLabel[item.tier]} />
+            <Row icon={UsersRound} label="群組與權限" value="由 DSM 管理" />
+          </>
+        ) : (
+          <>
+            <Row
+              icon={ShieldCheck}
+              label="身分"
+              trailing={
+                <Segmented
+                  label="NAS 身分"
+                  value={shownTier}
+                  disabled={!ready || desired === null}
+                  options={[
+                    { value: "MEMBER", label: "成員" },
+                    { value: "ADMIN", label: "管理員" },
+                  ]}
+                  onChange={(tier) => tier !== desired && setPending({ tier })}
+                />
+              }
             />
-          }
-        />
-        <Row
-          icon={UsersRound}
-          label="群組"
-          value={<code className="font-mono text-[14px]">{groups.join(" + ") || "—"}</code>}
-        />
+            <Row
+              icon={UsersRound}
+              label="群組"
+              value={<code className="font-mono text-[14px]">{groups.join(" + ") || "—"}</code>}
+            />
+          </>
+        )}
       </InsetGroup>
       <ConfirmDialog
         open={pending !== null}
