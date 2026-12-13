@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { z } from "zod";
+import { CUSTOM_HOST } from "./gateway-config.ts";
 
 /** The gateway agent's environment. */
 export const agentSettingsSchema = z.object({
@@ -28,6 +29,10 @@ export const agentSettingsSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  /** WAN certificates by exact hostname for resolvers using HTTP-01 or TLS-ALPN. INTERNAL uses operator certificates. */
+  GATEWAY_TLS_MODE: z.enum(["wildcard", "per-host"]).default("wildcard"),
+  /** Pin the signed infrastructure zone and restrict it to administrator sessions. */
+  GATEWAY_ADMIN_SUFFIX: z.string().trim().toLowerCase().max(200).regex(CUSTOM_HOST).optional(),
   GATEWAY_CERT_RESOLVER: z.string().default("letsencrypt"),
   /** The release of this image (set at build); reported so administrators see which release each agent runs. */
   KEYWAY_VERSION: z
@@ -35,7 +40,7 @@ export const agentSettingsSchema = z.object({
     .regex(/^[A-Za-z0-9._+-]{1,40}$/)
     .optional()
     .catch(undefined),
-  /** Traefik's local or shared-Service TLS entrypoint for wildcard certificate expiry. */
+  /** Traefik's local or shared-Service TLS entrypoint for certificate expiry. */
   GATEWAY_TLS_PROBE: z
     .string()
     .regex(/^[A-Za-z0-9.-]+:\d{1,5}$/)

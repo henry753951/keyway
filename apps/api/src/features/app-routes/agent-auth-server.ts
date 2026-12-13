@@ -31,7 +31,10 @@ const callbackPage = messagePage({
  * agent replaces (policy, access state, identity signer, ingress blocks) is read per request.
  */
 export function authServer(deps: {
-  settings: Pick<AgentSettings, "GATEWAY_INGRESS_POD_HOST" | "KEYWAY_PUBLIC_ORIGIN">;
+  settings: Pick<
+    AgentSettings,
+    "GATEWAY_INGRESS_POD_HOST" | "KEYWAY_PUBLIC_ORIGIN" | "GATEWAY_ADMIN_SUFFIX"
+  >;
   api: AgentApi;
   policy: () => PolicyTable | null;
   access: () => AccessIndex | null;
@@ -98,6 +101,7 @@ export function authServer(deps: {
         now: Date.now(),
         newState: () => randomBytes(32).toString("base64url"),
         identity: deps.identity(),
+        adminSuffix: settings.GATEWAY_ADMIN_SUFFIX,
       },
     );
     if (result.tokenId) deps.usage.record(result.tokenId);

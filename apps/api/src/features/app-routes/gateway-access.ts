@@ -7,7 +7,12 @@ import {
   type PolicyTable,
 } from "./access-policy.ts";
 import { externalsAdmitted, memberAdmitted, type PathAudience } from "./member-access.ts";
-import { canonicalJson, IDENTITY_HEADERS, type GatewayRoute } from "./gateway-config.ts";
+import {
+  canonicalJson,
+  IDENTITY_HEADERS,
+  underSuffix,
+  type GatewayRoute,
+} from "./gateway-config.ts";
 import { MAINTENANCE_PAGE } from "./maintenance-page.ts";
 import {
   IDENTITY_HEADER,
@@ -335,6 +340,7 @@ export function checkAccess(
     newState: () => string;
     /** Signs `X-Keyway-Identity`; without one only the plain headers are passed. */
     identity?: IdentitySigner | null;
+    adminSuffix?: string | undefined;
   },
 ): CheckResult {
   if (!policy) return json(503, "gateway_starting", { "retry-after": "5" });
@@ -396,6 +402,16 @@ export function checkAccess(
       ? index.principal(readCookie(cookieHeader, names.session), route.id, options.now)
       : undefined;
   const admitted = principal && index && admits(index, route, need, principal);
+  if (options.adminSuffix && underSuffix(route.host, options.adminSuffix)) {
+    // Require a current administrator session in addition to the app's own membership rules.
+    // No path override, token or unauthenticated fallback may grant access.
+    if (mode !== "SIGN_IN" || request.proto !== "https") return json(403, "forbidden");
+    if (
+      principal &&
+      (!admitted || principal.kind !== "member" || !principal.user.roles.includes("admin"))
+    )
+      return json(403, "forbidden");
+  }
   const sessionHeaders = () => {
     const sid = sessionSid(principal!.session.hash);
     return identity(

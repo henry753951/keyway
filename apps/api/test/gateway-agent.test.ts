@@ -451,3 +451,17 @@ test("a local sign-in stays until a state at its generation decides it, whenever
   keepLocalSessions(state(9, now + 1, false), local);
   assert.equal(local.size, 0);
 });
+
+test("administrative suffix pin rejects missing or mismatched signed zones", () => {
+  const zone = "mgmt.example.net";
+  const current = signed(1);
+  assert.deepEqual(acceptConfig(current, null, pub, undefined, true, zone), {
+    refused: "admin_suffix_mismatch",
+  });
+  const body = canonicalJson({ ...JSON.parse(current.body), zones: true, infraSuffix: zone });
+  const withInfra = { version: 1, body, signature: signConfig(body, priv) };
+  assert.ok(served(acceptConfig(withInfra, null, pub, undefined, true, zone)));
+  assert.deepEqual(acceptConfig(withInfra, null, pub, undefined, true, "other.example.net"), {
+    refused: "admin_suffix_mismatch",
+  });
+});

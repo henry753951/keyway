@@ -67,6 +67,7 @@ export type RenderOptions = {
   /** The gateway agent's access check/callback endpoint, local or a private Service. */
   authUrl: string;
   certResolver: string;
+  tlsMode?: "wildcard" | "per-host";
   /** Traefik entry points for INTERNAL and WAN routes (they may be the same). */
   entryPoints?: { internal: string; wan: string } | undefined;
 };
@@ -91,6 +92,12 @@ const hostRule = (host: string) => `Host(\`${host}\`)`;
 export function renderTraefik(projection: RoutingProjection, options: RenderOptions) {
   // A route under a suffix shares the suffix's wildcard certificate; a custom host gets its own.
   const tlsFor = (route: RoutingRoute) => {
+    if (options.tlsMode === "per-host") {
+      // Never publish internal names to a public CA or request an unreachable challenge.
+      return route.ingress === "WAN"
+        ? { certResolver: options.certResolver, domains: [{ main: route.host }] }
+        : {};
+    }
     const suffix = configSuffix(projection, route.ingress);
     // An ordinary one-label wildcard does not cover personal hosts. These certificates
     // and the infrastructure zone are provisioned by the operator.

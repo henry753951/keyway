@@ -112,6 +112,23 @@ test("memory access enforces roles, expiry, revocation, limits and credential is
   assert.equal(check().status, 200);
   assert.equal(check().headers.cookie, "app=keep");
   assert.equal(check().headers["x-auth-request-user"], userId);
+  // The same app rules are necessary but no longer sufficient on a pinned admin zone.
+  const adminCheck = () =>
+    checkAccess(policy(), index, limiter, request, { ...options, adminSuffix: config.suffix });
+  assert.equal(adminCheck().status, 403);
+  index.users.set(userId, { ...state.users[0]!, roles: ["admin"] });
+  assert.equal(adminCheck().status, 403, "admin also needs this app's role");
+  index.users.set(userId, { ...state.users[0]!, roles: ["member", "admin"] });
+  assert.equal(adminCheck().status, 200);
+  request.uri = "/api";
+  assert.equal(adminCheck().status, 403, "a token-capable override fails closed");
+  request.uri = "/";
+  delete headers.cookie;
+  assert.equal(adminCheck().status, 401);
+  headers.cookie = "__Host-keyway_gw=session; app=keep";
+  index.users.set(userId, state.users[0]!);
+  assert.equal(adminCheck().status, 403, "revocation affects an existing session");
+  assert.equal(check().status, 200, "ordinary deployments remain unchanged");
   index.users.delete(userId);
   assert.equal(check().status, 401);
   index.users.set(userId, { ...state.users[0]!, roles: [] });

@@ -34,7 +34,7 @@ import { probeRunner } from "./agent-probe.ts";
 import { revokeQueue } from "./agent-revokes.ts";
 import { agentSettingsSchema, type AgentSettings } from "./agent-settings.ts";
 import { followStream } from "./agent-stream-follower.ts";
-import { certificateExpiry } from "./agent-tls-check.ts";
+import { certificateExpiry, hostCertificateMonitor } from "./agent-tls-check.ts";
 import { usageLog } from "./agent-usage.ts";
 import { writeAtomically } from "./atomic-write.ts";
 
@@ -72,6 +72,7 @@ export async function runAgent(settings: AgentSettings) {
   const options: RenderOptions = {
     authUrl,
     certResolver: settings.GATEWAY_CERT_RESOLVER,
+    tlsMode: settings.GATEWAY_TLS_MODE,
     entryPoints: {
       internal: settings.GATEWAY_ENTRYPOINT_INTERNAL,
       wan: settings.GATEWAY_ENTRYPOINT_WAN,
@@ -183,6 +184,7 @@ export async function runAgent(settings: AgentSettings) {
         .filter(Boolean)
         .join(","),
       settings.GATEWAY_WAN_ENABLED,
+      settings.GATEWAY_ADMIN_SUFFIX,
     );
     if ("refused" in decision) {
       lastError = `${source === "disk" ? "disk" : "api"}: ${decision.refused}`;
@@ -347,6 +349,7 @@ export async function runAgent(settings: AgentSettings) {
     if (isOutage(accessError)) accessError = null;
     if (isOutage(lastError)) lastError = null;
   };
+  const wanExpiry = hostCertificateMonitor(settings.GATEWAY_TLS_PROBE);
   async function report() {
     try {
       await fetch(`${api.base}/api/v1/gateway-agent/report`, {
@@ -373,10 +376,14 @@ export async function runAgent(settings: AgentSettings) {
               .filter(Boolean)
               .join("; ")
               .slice(0, 500) || null,
-          certificateNotAfter: await certificateExpiry(
-            settings.GATEWAY_TLS_PROBE,
-            applied?.suffix ?? null,
-          ),
+          certificateNotAfter:
+            settings.GATEWAY_TLS_MODE === "per-host"
+              ? await wanExpiry(
+                  writer.file?.routes
+                    .filter((route) => route.ingress === "WAN")
+                    .map((route) => route.host) ?? [],
+                )
+              : await certificateExpiry(settings.GATEWAY_TLS_PROBE, applied?.suffix ?? null),
           routeErrors,
         }),
         signal: AbortSignal.any([api.signal, AbortSignal.timeout(10_000)]),

@@ -22,6 +22,7 @@ export function acceptConfig(
   publicKey: string,
   blocked: string | undefined,
   wanEnabled = false,
+  adminSuffix?: string,
 ): { config: GatewayConfig; quarantined: RouteError[] } | { refused: string } {
   if (!verifyConfig(signed.body, signed.signature, publicKey)) return { refused: "bad_signature" };
   let parsed: GatewayConfig;
@@ -34,6 +35,8 @@ export function acceptConfig(
   // A replayed or restored older version never replaces a newer one.
   if (appliedVersion !== null && parsed.version < appliedVersion)
     return { refused: "older_version" };
+  if (adminSuffix && parsed.infraSuffix !== adminSuffix)
+    return { refused: "admin_suffix_mismatch" };
   const blocks = parseCidrList(blocked);
   const issues = configIssues(parsed, blocks);
   if (issues.global.length) return { refused: `invalid: ${issues.global[0]}` };
