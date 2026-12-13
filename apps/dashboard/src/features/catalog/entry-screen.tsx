@@ -232,7 +232,7 @@ export function EntryScreen({
     <EmptyState
       icon={<AppWindow />}
       title={text}
-      description="可能已解除連結，或由別人管理。"
+      info="可能已解除連結，或由別人管理。"
       action={
         <Button variant="outline" className="rounded-full" onClick={() => nav.replace(at(tab))}>
           回到{tabLabels[tab]}
@@ -625,7 +625,7 @@ export function EntryScreen({
         viewKey={`sub/${view.name}${view.name === "access" ? `/${view.page}` : ""}`}
         depth={catalogDepth(view)}
       >
-        <PageHeader breadcrumbs={crumbs} title={sub.title} description={sub.info} />
+        <PageHeader breadcrumbs={crumbs} title={sub.title} info={sub.info} />
         {sub.content}
       </ViewTransition>
     );
@@ -669,7 +669,7 @@ export function EntryScreen({
             breadcrumbs={crumbs}
             title={app.name}
             refreshing={refreshing}
-            resourceId={{ value: app.slug, label: "識別碼" }}
+            copyId={{ value: app.slug, label: "識別碼" }}
             status={
               isRoute ? (
                 ready ? (
@@ -682,7 +682,7 @@ export function EntryScreen({
                 />
               )
             }
-            description={[
+            info={[
               kindLabel(app),
               isRoute && ready ? ready.route.hostname : hostOf(app.url),
               console ? (app.owner ? `負責人 ${app.owner.name}` : "管理員管理") : null,

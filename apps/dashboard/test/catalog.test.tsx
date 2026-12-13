@@ -27,6 +27,7 @@ import {
   viewUnderRoute,
 } from "../src/features/catalog/views";
 import { tabsOf } from "../src/features/catalog/entry-screen";
+import { chrome, runFixture, source } from "./browser-fixture";
 
 // The toolbars read their state from the URL query; a server render has no window.
 const hadWindow = "window" in globalThis;
@@ -204,16 +205,13 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
   expect(markup.replaceAll("<wbr/>", "").replaceAll(/<\/?span>/g, "")).toContain(
     "notebook.apps.example.test",
   );
-  // Filters: type, sign-in, owner (console); sort behind one button.
-  for (const label of ["全部類型", "用 Keyway 登入", "全部負責人", "管理員管理", "依類別"])
-    expect(markup).toContain(label);
+  expect(markup).toContain('aria-label="篩選"');
   // Routes open the same entry page as everything else, below the directory.
   expect(markup).toContain(`href="/admin/apps/a/${route.id}"`);
   expect(markup).not.toContain("/admin/routes");
   const member = renderToStaticMarkup(
     <DirectoryList
       apps={[oidc]}
-      categories={["研究工具"]}
       viewer={{ id: me, isAdmin: false }}
       hrefOf={(appId) => `/admin/apps/a/${appId}`}
       open={() => {}}
@@ -221,8 +219,50 @@ test("a directory row: kind as a quiet column, the address, and its state", () =
       reload={() => {}}
     />,
   );
-  expect(member).not.toContain("全部負責人");
+  expect(member).toContain('aria-label="篩選"');
+  expect(member).toContain('placeholder="搜尋名稱或網址"');
 });
+
+test.skipIf(!chrome)(
+  "directory sheet and popover show owner filters only in the admin console",
+  async () => {
+    const results = await runFixture(
+      `
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { DirectoryList } from ${source("features/catalog/directory-list.tsx")};
+
+try {
+  const apps = ${JSON.stringify([bookmark, oidc])};
+  const noop = () => {};
+  for (const isAdmin of [true, false]) {
+    // Use identical data so only the viewer determines whether owner choices appear.
+    const root = createRoot(document.getElementById("root"));
+    flushSync(() => root.render(
+      <DirectoryList apps={apps} viewer={{ id: ${JSON.stringify(me)}, isAdmin }}
+        hrefOf={(id) => "/apps/" + id} open={noop} create={noop} reload={noop} />
+    ));
+    document.querySelector('button[aria-label="篩選"]').click();
+    for (let i = 0; i < 60 && !document.querySelector('[role="dialog"] input[type="radio"]'); i++)
+      await new Promise(requestAnimationFrame);
+    const choices = [...document.querySelectorAll('[role="dialog"] input[type="radio"]')]
+      .map(input => input.labels[0].textContent.trim());
+    for (const label of ["全部類型", "用 Keyway 登入", "依類別"])
+      if (!choices.includes(label)) throw Error("Missing " + label + " in " + choices);
+    for (const label of ["全部負責人", "我的", "管理員管理"])
+      if (choices.includes(label) !== isAdmin)
+        throw Error("Wrong owner choices for isAdmin=" + isAdmin + ": " + choices);
+    root.unmount();
+  }
+  document.body.dataset.result = "PASS";
+} catch (error) { document.body.dataset.result = String(error); }
+`,
+      ["375,812", "1180,900"],
+    );
+    expect(results).toEqual(["PASS", "PASS"]);
+  },
+  30000,
+);
 
 test("both lists share entry pages, each tab a URL; old route links resolve to the entry", () => {
   for (const base of [

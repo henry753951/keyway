@@ -251,7 +251,7 @@ export function NewApiTokenView({
         breadcrumbs={crumbs}
         title={step === "review" ? "確認" : "新 API 權杖"}
         navTitle="API 權杖"
-        description={
+        info={
           step === "review"
             ? "建立後權杖只會顯示一次。"
             : "以你的身分呼叫 Keyway API，只能做勾選的事，沒有管理員權限。"
@@ -423,7 +423,7 @@ export function ApiTokenView({
             <StatusText label={token.revokedAt ? "已撤銷" : "已過期"} tone="quiet" />
           )
         }
-        resourceId={{ value: token.prefix, label: "權杖前綴" }}
+        copyId={{ value: token.prefix, label: "權杖前綴" }}
       />
       {admin && (
         <InsetGroup caption="擁有者">

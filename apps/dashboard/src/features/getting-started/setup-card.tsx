@@ -52,7 +52,12 @@ export function useGettingStarted() {
   }
 
   return {
-    menu: visible && <DropdownMenuItem onSelect={() => setOpen(true)}>開始使用</DropdownMenuItem>,
+    menu: visible && (
+      <DropdownMenuItem onSelect={() => setOpen(true)}>
+        <Compass aria-hidden />
+        開始使用
+      </DropdownMenuItem>
+    ),
     card: showCard && (
       <ul className="mb-4" aria-label="使用導覽">
         <Callout

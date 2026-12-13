@@ -453,7 +453,7 @@ function TokenList({
     <PageHeader
       breadcrumbs={listCrumbs.admin}
       title="權杖"
-      description="所有人的 API 權杖、路由存取權杖與服務權杖。可以撤銷，但看不到權杖內容。"
+      info="所有人的 API 權杖、路由存取權杖與服務權杖。可以撤銷，但看不到權杖內容。"
       refreshing={refreshing}
       actions={createButton}
     />
@@ -530,7 +530,7 @@ function TokenList({
         <EmptyState
           icon={<KeyRound />}
           title="還沒有權杖"
-          description={
+          info={
             admin
               ? "成員建立的權杖與服務權杖會列在這裡。"
               : "建立 API 權杖讓腳本呼叫 Keyway API，或建立路由存取權杖讓工具呼叫應用。"

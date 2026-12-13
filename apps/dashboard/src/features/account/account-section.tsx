@@ -87,7 +87,7 @@ export function AccountSection({
             <PageHeader
               breadcrumbs={accountCrumbs()}
               title="個人資料"
-              description="帳號資料、通知方式與 NAS 帳號。"
+              info="帳號資料、通知方式與 NAS 帳號。"
               refreshing={refreshing}
             />
           }

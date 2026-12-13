@@ -91,7 +91,7 @@ export function NewTokenView({
         breadcrumbs={crumbs}
         title={step === "review" ? "確認" : admin ? "建立服務權杖" : "建立權杖"}
         navTitle={admin ? "建立服務權杖" : "建立權杖"}
-        description={
+        info={
           step === "review"
             ? "建立後權杖只會顯示一次。"
             : admin

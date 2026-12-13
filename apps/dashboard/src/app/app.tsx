@@ -1,5 +1,5 @@
 import { pageWidth, pageWidthClass, paneRoutes } from "./page-width";
-import { PANES_QUERY } from "@/components/split-panes";
+import { PANES_QUERY } from "@/ui/navigation/breakpoints";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { scrollContentTo } from "@/lib/scroll-root";
 import { RefreshCw, ShieldAlert } from "lucide-react";
@@ -54,6 +54,8 @@ import {
   type RoutePath,
 } from "./routes";
 import {
+  contextHome,
+  contextLabel,
   contextOf,
   rememberContext,
   rememberedContext,
@@ -62,11 +64,12 @@ import {
   type ConsoleContext,
 } from "./navigation";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { NavigateProvider, type NavigateOptions } from "@/lib/navigate";
+import { NavigateProvider, type NavigateOptions } from "@/ui/navigation/link";
+import { setPrefetch } from "@/ui/prefetch";
 import { appBack, previousIs, pushUrl, rewriteUrl } from "@/lib/navigation/history";
 import { CommandPalette } from "./components/command-palette";
 import { prepareRouteData } from "./route-data";
-import { ViewTransition } from "@/components/view-transition";
+import { ViewTransition } from "@/ui/view-transition";
 import { RouteBoundary, RoutePending } from "./components/route-boundary";
 import {
   AppsPage,
@@ -116,6 +119,7 @@ function continuation(): string | null {
 const reauthPath = () => window.location.pathname === "/reauth";
 
 function Screen({
+  context,
   route,
   me,
   onLogout,
@@ -123,6 +127,7 @@ function Screen({
   goTo,
   navigate,
 }: {
+  context: ConsoleContext;
   route: RoutePath;
   me: Me;
   onLogout: () => void;
@@ -151,7 +156,7 @@ function Screen({
     case "/":
       return <AppsPage />;
     case "/admin":
-      return <ConsoleOverview />;
+      return <ConsoleOverview viewer={me.id} />;
     // One element per section, so moving between its tabs keeps it mounted.
     case "/account":
     case "/account/nas":
@@ -189,7 +194,9 @@ function Screen({
     case "/admin/notifications":
       return <NotificationLogPage />;
     case "/status":
-      return <StatusPage me={me} />;
+      return (
+        <StatusPage me={me} root={{ label: contextLabel[context], href: contextHome[context] }} />
+      );
     case "/admin/roles":
       return <RolesPage />;
     case "/admin/sign-in":
@@ -325,14 +332,16 @@ function Dashboard({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /** Any dashboard path, including a section's own sub-pages and a query. */
   /** Loads a destination's reads and code on intent (a hover, a focus or a press). */
-  function prefetchPath(href: string) {
-    const [path = "/"] = href.split("?");
-    const next = routeOf(path);
-    void prepareRouteData(next, canOpenRoute(next, me.roles));
-    void prepareRouteComponent(next);
-  }
+  useEffect(() => {
+    setPrefetch((href) => {
+      const [path = "/"] = href.split("?");
+      const next = routeOf(path);
+      void prepareRouteData(next, canOpenRoute(next, me.roles));
+      void prepareRouteComponent(next);
+    });
+    return () => setPrefetch(undefined);
+  }, [me.roles]);
 
   function navigate(href: string, options: NavigateOptions = {}) {
     // After a release, the page change itself loads the new build.
@@ -394,7 +403,7 @@ function Dashboard({
   }
 
   return (
-    <NavigateProvider navigate={navigate} prefetch={prefetchPath}>
+    <NavigateProvider navigate={navigate}>
       <ReauthProvider userId={me.id}>
         <AppShell
           me={me}
@@ -427,6 +436,7 @@ function Dashboard({
             <RouteBoundary key={sectionOf(route)}>
               <Suspense fallback={<RoutePending route={route} />}>
                 <Screen
+                  context={context}
                   route={route}
                   me={me}
                   onLogout={onLogout}

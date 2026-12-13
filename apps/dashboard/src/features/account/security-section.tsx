@@ -132,7 +132,7 @@ export function SecuritySection({
             <PageHeader
               breadcrumbs={securityCrumbs()}
               title="帳號安全"
-              description={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
+              info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
               refreshing={refreshing}
             />
           }

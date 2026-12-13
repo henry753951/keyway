@@ -163,7 +163,7 @@ export function NotificationLogPage({ scope }: { scope: Scope }) {
                 { label: "通知紀錄", href: "/account/notifications/history" },
               )
         }
-        description="顯示近 30 天的站內通知和推播結果。"
+        info="顯示近 30 天的站內通知和推播結果。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <ListToolbar

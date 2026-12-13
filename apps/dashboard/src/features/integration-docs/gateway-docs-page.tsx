@@ -128,7 +128,7 @@ export function GatewayDocsPage() {
       <article className="min-w-0">
         <PageHeader
           title="應用整合"
-          description="經過 Keyway 閘道的應用如何得知訪客是誰，並驗證這份身分確實來自閘道。"
+          info="經過 Keyway 閘道的應用如何得知訪客是誰，並驗證這份身分確實來自閘道。"
         />
         <TableOfContents items={sections} variant="inline" />
 

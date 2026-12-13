@@ -251,7 +251,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
         <EmptyState
           icon={<Megaphone />}
           title="找不到這則公告"
-          description="可能已刪除，或不是給你的。"
+          info="可能已刪除，或不是給你的。"
           action={
             <Button variant="ghost" className="rounded-full" onClick={() => back({ name: "list" })}>
               回到公告
@@ -309,7 +309,7 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
     <PageHeader
       breadcrumbs={[root, { label: "公告", href: "/announcements" }]}
       title="公告"
-      description="成員與管理員發給大家的更新、新功能與維護時間。"
+      info="成員與管理員發給大家的更新、新功能與維護時間。"
       refreshing={list.status === "ready" && list.refreshing}
       actions={actions}
     />

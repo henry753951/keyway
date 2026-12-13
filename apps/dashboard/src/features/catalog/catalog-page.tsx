@@ -361,7 +361,7 @@ export function CatalogPage({
         <EmptyState
           icon={<AppWindow />}
           title="找不到這個應用"
-          description="可能已被刪除，或不是你管理的。"
+          info="可能已被刪除，或不是你管理的。"
           action={
             <Button
               variant="outline"
@@ -499,7 +499,7 @@ export function CatalogPage({
         <EmptyState
           icon={<Network />}
           title="還不能新增自架服務"
-          description={blocked}
+          info={blocked}
           action={
             viewer.isAdmin &&
             routes.suffix && (
@@ -548,32 +548,31 @@ export function CatalogPage({
       <ViewTransition viewKey={viewKey} depth={catalogDepth(view)}>
         {content}
       </ViewTransition>
-      {creating && (
-        <FlowDialog
-          open
-          onClose={() => replace({ name: "list" })}
-          title={kind ? newTitles[kind] : "新增應用"}
-          info={
-            kind ? undefined : (
-              <>
-                {pickerInfo}
-                <button
-                  type="button"
-                  onClick={() => setHelpOpen(true)}
-                  className="ml-2 text-link underline-offset-2 hover:underline"
-                >
-                  了解更多
-                </button>
-              </>
-            )
-          }
-          steps={stepsOf?.steps}
-          current={stepsOf?.current}
-          stepKey={kind ?? "choose"}
-        >
-          {form}
-        </FlowDialog>
-      )}
+      <FlowDialog
+        open={creating}
+        description="選擇應用類型並設定存取方式。"
+        onClose={() => replace({ name: "list" })}
+        title={kind ? newTitles[kind] : "新增應用"}
+        info={
+          kind ? undefined : (
+            <>
+              {pickerInfo}
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="ml-2 text-link underline-offset-2 hover:underline"
+              >
+                了解更多
+              </button>
+            </>
+          )
+        }
+        steps={stepsOf?.steps}
+        current={stepsOf?.current}
+        stepKey={kind ?? "choose"}
+      >
+        {form}
+      </FlowDialog>
       <AppKindsHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </>
   );
@@ -611,7 +610,7 @@ function ListSection({
     <PageHeader
       breadcrumbs={crumbs}
       title={title}
-      description={description}
+      info={description}
       actions={actions}
       refreshing={refreshing}
     />

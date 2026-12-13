@@ -109,7 +109,7 @@ export function UserScreen({
             <EmptyState
               icon={<UserX />}
               title="找不到這個帳號"
-              description="它可能已被移除，或網址不完整。"
+              info="它可能已被移除，或網址不完整。"
               action={
                 <Button
                   variant="outline"
@@ -298,8 +298,8 @@ export function UserScreen({
               <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
             )
           }
-          description={`@${user.username} · ${user.email}`}
-          resourceId={{ value: user.id, label: "帳號 ID" }}
+          info={`@${user.username} · ${user.email}`}
+          copyId={{ value: user.id, label: "帳號 ID" }}
           refreshing={resource.status === "ready" && resource.refreshing}
           className="lg:mb-6"
         />

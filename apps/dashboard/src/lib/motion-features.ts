@@ -1,4 +1,1 @@
-import { domMax } from "motion/react";
-
-/** Loaded on demand by MotionFeatures. */
-export default domMax;
+export * from "@/ui/lib/motion-features";

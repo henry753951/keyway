@@ -185,6 +185,7 @@ type RowProps = {
   /** Mono value (an address, an ID). */
   mono?: boolean;
   trailing?: ReactNode;
+  selected?: boolean;
   href?: string;
   /** With `href`: a section's own router instead of the app's. */
   onNavigate?: () => void;
@@ -214,6 +215,7 @@ type RowProps = {
  * · chevron. Use the named variants below in feature code.
  */
 export function Row({
+  selected,
   marker,
   icon,
   leading,
@@ -335,7 +337,11 @@ export function Row({
       </span>
     </>
   );
-  const rowClass = cn("group flex w-full items-center gap-3 text-left", row.pad);
+  const rowClass = cn(
+    "group flex w-full items-center gap-3 text-left",
+    row.pad,
+    selected && "bg-accent",
+  );
   // Selecting a value inside a row (a drag, a long press) is not a tap on the row.
   const unlessSelecting = (event: React.MouseEvent<HTMLElement>) => {
     if (hasSelectionIn(event.currentTarget)) event.preventDefault();
@@ -356,6 +362,7 @@ export function Row({
       </a>
     ) : (
       <AppLink
+        aria-current={selected ? "page" : undefined}
         href={href}
         onNavigate={onNavigate}
         // In-app pages load ahead on press, or on a hover or focus that stays (DESIGN.md §6.1);

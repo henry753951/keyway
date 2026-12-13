@@ -132,7 +132,6 @@ export function AppsPage() {
               <Ellipsis className="size-5" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {setup.menu}
               <DropdownMenuCheckboxItem
                 checked={showRecent}
                 onCheckedChange={(next) => void toggleRecent(next === true)}

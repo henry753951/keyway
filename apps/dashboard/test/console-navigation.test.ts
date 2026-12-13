@@ -202,3 +202,15 @@ describe("list query in the URL", () => {
     expect(writeListQuery("?q=gpu", { q: "", state: "all", sort: "name" }, defaults)).toBe("");
   });
 });
+
+test("服務狀態 keeps the active context, label and sidebar", () => {
+  for (const context of ["console", "workspace"] as const) {
+    expect(contextOf("/status", context)).toBe(context);
+    expect(productOf(context, "/status")?.label).toBe("服務狀態");
+    expect(switchTarget("/status", context)).toBe("/status");
+    expect(trailFor("/status", context).map((crumb) => crumb.href)).toEqual([
+      context === "console" ? "/admin" : "/",
+      "/status",
+    ]);
+  }
+});

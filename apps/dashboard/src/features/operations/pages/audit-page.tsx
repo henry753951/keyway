@@ -168,7 +168,7 @@ export function AuditPage() {
       <PageHeader
         breadcrumbs={crumbs}
         title="稽核紀錄"
-        description="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
+        info="登入、帳號、應用與資料的每一次變更，誰在什麼時候做了什麼。"
         refreshing={list.status === "ready" && list.refreshing}
       />
       <AuditFilterBar
@@ -186,9 +186,7 @@ export function AuditPage() {
           <EmptyState
             icon={<ClipboardList />}
             title={narrowed ? "沒有符合的紀錄" : "沒有稽核紀錄"}
-            description={
-              narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"
-            }
+            info={narrowed ? "換個操作者、動作或時間範圍看看。" : "登入與管理操作會記錄在這裡。"}
             action={
               narrowed && (
                 <Button

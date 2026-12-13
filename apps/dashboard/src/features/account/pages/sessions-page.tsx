@@ -76,6 +76,7 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
     cli.status === "ready" && !cliEntries.length ? null : (
       <InsetGroup caption="命令列登入" info="每次 CLI 登入各列一筆，撤銷後該次登入的權杖立即失效。">
         <PageState
+          skeleton={<ListSkeleton rows={3} />}
           status={cli.status}
           message={cli.status === "error" ? cli.message : undefined}
           onRetry={reloadCli}

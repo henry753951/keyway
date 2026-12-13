@@ -1,3 +1,5 @@
+import { FullScreenProvider } from "@/ui/full-screen";
+import { LoginBackdrop } from "@/features/auth/components/login-backdrop";
 import { watchSlowAssets } from "@/lib/slow-requests";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,7 +30,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <MotionFeatures>
-        <App />
+        <FullScreenProvider backdrop={<LoginBackdrop />}>
+          <App />
+        </FullScreenProvider>
       </MotionFeatures>
     </QueryClientProvider>
   </StrictMode>,

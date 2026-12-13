@@ -78,7 +78,7 @@ export function UsersPage({
         <PageHeader
           breadcrumbs={nav.crumbs([{ label: "新增成員", href: "" }])}
           title="新增成員"
-          description="建立後寄出啟用通知。"
+          info="建立後寄出啟用通知。"
         />
         <NewUserView
           onCreated={(user) => {
@@ -138,7 +138,7 @@ function UserList({ go }: { go: (view: View) => void }) {
       <PageHeader
         breadcrumbs={[root, { label: "成員", href: "/admin/users" }]}
         title="成員"
-        description={
+        info={
           total === undefined
             ? "所有帳號、角色與登入方式。"
             : narrowed
@@ -214,9 +214,7 @@ function UserList({ go }: { go: (view: View) => void }) {
         <EmptyState
           icon={<UsersRound />}
           title={narrowed ? "沒有符合的帳號" : "還沒有帳號"}
-          description={
-            narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"
-          }
+          info={narrowed ? "換個關鍵字、狀態或角色看看。" : "新增成員後，對方會收到啟用通知。"}
           action={
             narrowed ? (
               <Button

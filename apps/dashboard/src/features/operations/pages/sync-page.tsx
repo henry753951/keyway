@@ -94,7 +94,7 @@ export function SyncPage() {
             breadcrumbs={crumbs}
             title="同步中心"
             status={overview ? <Overall overview={overview} now={now} /> : undefined}
-            description="GitHub 的同步狀態、成員與工作紀錄。"
+            info="GitHub 的同步狀態、成員與工作紀錄。"
             refreshing={refreshing && overview !== null}
             actions={<RefreshButton onClick={() => void reread()} refreshing={refreshing} />}
             className="lg:mb-6"

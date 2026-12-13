@@ -1,12 +1,18 @@
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { statusDot, type StatusTone } from "@/components/status-text";
-import { AppLink } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
+import { NavigationRow, Section, sectionSurface, ValueRow } from "@/ui/list";
+import { PageState } from "@/ui/loading";
+import { RowSkeleton, rowSkeletonShapes } from "@/ui/skeleton";
+import { statusDot, type StatusTone } from "@/ui/status-text";
+import { AppLink } from "@/ui/navigation/link";
+import { cn } from "@/ui/lib/utils";
 import type { Attention } from "./model";
 
-/** A titled block of an overview, with a link to the page that has all of it. */
+/**
+ * A titled group of an overview, with a link to the page that has all of it. Its children are
+ * rows (OverviewRow, OverviewNote, SectionState). The link is drawn no taller than the caption
+ * line (its 44 px target reaches past it), so groups with and without one start level.
+ */
 export function OverviewSection({
   title,
   more,
@@ -19,13 +25,14 @@ export function OverviewSection({
   className?: string;
 }) {
   return (
-    <section aria-label={title} className={cn("min-w-0", className)}>
-      <div className="mb-2 flex min-h-8 items-center justify-between gap-2 px-1">
-        <h2 className="text-[13px] font-medium text-muted-foreground">{title}</h2>
-        {more && (
+    <Section
+      caption={title}
+      className={cn("mb-0 min-w-0", className)}
+      action={
+        more && (
           <AppLink
             href={more.href}
-            className="group inline-flex items-center gap-0.5 rounded-full text-[13px] text-muted-foreground hover:text-foreground"
+            className="group relative -mr-2 inline-flex min-h-7 items-center gap-0.5 rounded-full px-2.5 text-[13px] text-link before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 before:content-[''] hover:bg-muted focus-visible:bg-muted focus-inset"
           >
             {more.label}
             <ChevronRight
@@ -33,14 +40,15 @@ export function OverviewSection({
               aria-hidden
             />
           </AppLink>
-        )}
-      </div>
+        )
+      }
+    >
       {children}
-    </section>
+    </Section>
   );
 }
 
-/** A frameless row that leads somewhere: a dot, a title, a quiet line and the way to fix it. */
+/** A row that leads somewhere: a state dot, a title, a quiet line, a value and the chevron. */
 export function OverviewRow({
   href,
   tone,
@@ -55,75 +63,117 @@ export function OverviewRow({
   trailing?: ReactNode;
 }) {
   return (
-    <li>
-      <AppLink
-        href={href}
-        className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:outline-none sm:rounded-2xl sm:px-3"
-      >
-        {tone && (
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", statusDot[tone])} />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14.5px] font-medium text-pretty">{title}</span>
-          {detail && (
-            <span className="block truncate text-[13px] text-muted-foreground">{detail}</span>
-          )}
-        </span>
-        {trailing && <span className="shrink-0 text-[13px] text-muted-foreground">{trailing}</span>}
-        <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
-          aria-hidden
-        />
-      </AppLink>
-    </li>
+    <NavigationRow
+      href={href}
+      leading={
+        tone && <span aria-hidden className={cn("block size-2 rounded-full", statusDot[tone])} />
+      }
+      title={title}
+      subtitle={detail}
+      value={trailing}
+    />
   );
 }
 
-export const rowList = "-mx-4 divide-y divide-border sm:mx-0";
+/** One quiet line in place of rows (nothing to show, not set up). */
+export function OverviewNote({ children }: { children: ReactNode }) {
+  return <ValueRow label={children} disabled />;
+}
 
 const toneOf: Record<Attention["tone"], StatusTone> = { bad: "bad", warn: "warn", info: "pending" };
 
-/** 需要處理: each item says what and leads to where it is fixed. */
-export function AttentionList({
-  items,
-  loading,
-  empty,
+/** 需要處理 rows: each item says what and leads to where it is fixed. */
+export function AttentionRows({ items }: { items: Attention[] }) {
+  return items.map((item) => (
+    <OverviewRow
+      key={item.id}
+      href={item.href}
+      tone={toneOf[item.tone]}
+      title={item.title}
+      detail={item.detail}
+      trailing={<span className="hidden sm:inline">{item.action}</span>}
+    />
+  ));
+}
+
+/**
+ * A health tile: one number that says how much there is, a quiet line under it, and the whole
+ * tile leads to the page that has it. Colour only for a problem (`tone`), never for "all well".
+ */
+export function HealthTile({
+  href,
+  label,
+  value,
+  unit,
+  footnote,
+  tone = "quiet",
 }: {
-  items: Attention[];
-  /** Some reads have not answered yet: show a quiet placeholder instead of "nothing to do". */
-  loading: boolean;
-  empty: string;
+  href: string;
+  label: string;
+  /** A number, or a short word; "…" while it loads, "—" when not set up. */
+  value: string;
+  unit?: string;
+  footnote?: string;
+  tone?: "quiet" | "bad" | "warn";
 }) {
-  if (!items.length)
-    return loading ? (
-      <Skeleton className="h-14 rounded-2xl" />
-    ) : (
-      <p className="px-1 py-3 text-[14px] text-muted-foreground">{empty}</p>
-    );
   return (
-    <ul className={rowList}>
-      {items.map((item) => (
-        <OverviewRow
-          key={item.id}
-          href={item.href}
-          tone={toneOf[item.tone]}
-          title={item.title}
-          detail={item.detail}
-          trailing={<span className="hidden sm:inline">{item.action}</span>}
-        />
-      ))}
-    </ul>
+    <AppLink
+      href={href}
+      className={cn(
+        sectionSurface,
+        "group flex min-h-[120px] flex-col gap-1.5 p-4 transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-inset",
+      )}
+    >
+      <span className="text-[13px] font-medium text-muted-foreground">{label}</span>
+      <span
+        className={cn(
+          "mt-auto flex items-baseline gap-1 text-[30px] leading-none font-semibold tabular-nums",
+          tone === "bad" && "text-destructive",
+          tone === "warn" && "text-warning",
+        )}
+      >
+        {value}
+        {unit && <span className="text-[15px] font-normal text-muted-foreground">{unit}</span>}
+      </span>
+      <span
+        className={cn(
+          "min-h-[18px] text-[13px] text-muted-foreground",
+          tone === "bad" && "text-destructive",
+          tone === "warn" && "text-warning",
+        )}
+      >
+        {footnote ?? ""}
+      </span>
+    </AppLink>
   );
 }
 
-/** A section's own state: a small skeleton while loading, one quiet line when it failed. */
-export function SectionState({ status, error }: { status: "loading" | "error"; error: string }) {
-  return status === "loading" ? (
-    <div className="grid gap-2">
-      <Skeleton className="h-12 rounded-2xl" />
-      <Skeleton className="h-12 rounded-2xl" />
-    </div>
-  ) : (
-    <p className="px-1 py-3 text-[14px] text-muted-foreground">{error}</p>
+/**
+ * A section's own state, through the shared PageState inside the group: value-row placeholders
+ * once the read has taken longer than LOADING_DELAY_MS (nothing before, so a fast read never
+ * flashes), held at least LOADING_MIN_MS, then the rows fade in; one quiet line when it failed.
+ * Keep it the group's only child in every state, so loading and ready are one PageState.
+ */
+export function SectionState({
+  status,
+  error,
+  rows = 2,
+  children,
+}: {
+  status: "loading" | "error" | "ready";
+  error: string;
+  rows?: number;
+  /** The rows, once `status` is "ready". */
+  children?: ReactNode;
+}) {
+  return (
+    <PageState
+      status={status === "loading" ? "loading" : "ready"}
+      skeleton={Array.from({ length: rows }, (_, index) => (
+        <RowSkeleton key={index} index={index} {...rowSkeletonShapes.value} />
+      ))}
+    >
+      {status === "error" ? <OverviewNote>{error}</OverviewNote> : children}
+    </PageState>
   );
 }

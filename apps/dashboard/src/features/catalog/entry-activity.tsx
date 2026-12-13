@@ -111,7 +111,7 @@ export function EntryActivity({ appId }: { appId: string }) {
         <EmptyState
           icon={<ClipboardList />}
           title={cursor === null ? "沒有紀錄" : "最近沒有紀錄"}
-          description={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
+          info={cursor === null ? undefined : "可以往前讀更早的稽核紀錄。"}
         />
       ) : (
         <InsetGroup label="活動" footnote={error || undefined}>

@@ -1,3 +1,4 @@
+import { defaultTabs } from "../src/app/tab-bar";
 import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "../src/api/client";
@@ -133,11 +134,14 @@ describe("list and unread badge", () => {
 
   test("on phones, unread 公告 behind 更多 puts a dot on it", () => {
     const groups = navTree("workspace", { roles: ["member"] });
+    const nodes = groups.flatMap((group) => group.items);
+    const tabs = defaultTabs("workspace", nodes);
     const bar = (count: number) =>
       renderToStaticMarkup(
         <MobileTabBar
-          context="workspace"
-          groups={groups}
+          tabs={tabs}
+          others={nodes.filter((node) => !tabs.includes(node))}
+          onEdit={() => undefined}
           route="/"
           onNavigate={() => undefined}
           onMore={() => undefined}
