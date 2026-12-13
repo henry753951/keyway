@@ -1,9 +1,9 @@
 import { ViewTransition } from "@/components/view-transition";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { History, Moon } from "lucide-react";
-import { FieldRow, InsetGroup, ToggleRow } from "@/components/inset-group";
+import { FieldRow, NavigationRow, Section, ToggleRow } from "@/ui/list";
 import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
 import {
@@ -13,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useResource } from "@/hooks/use-resource";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -25,14 +24,13 @@ import {
   type NotificationSettings,
   type QuietHours,
 } from "./client";
-import { NavigationRow, Section } from "@/ui/list";
 import { useNestedPages } from "@/lib/nested-pages";
 import { NotificationLogPage } from "./log-view";
 import { PushDevices } from "./push-devices";
 
 export const settingsKey = notificationSettingsKey;
 
-const columns: { channel: Channel; label: string }[] = [
+const channels: { channel: Channel; label: string }[] = [
   { channel: "inbox", label: "站內" },
   { channel: "push", label: "推播" },
 ];
@@ -60,30 +58,36 @@ export function NotificationSettingsPage() {
 function Settings({ openHistory }: { openHistory: () => void }) {
   const queryClient = useQueryClient();
   const [settings, reload] = useResource(getNotificationSettings, settingsKey, false, true);
-  // The one row being saved ("category:channel" or "quiet"); the other rows stay usable.
-  const [saving, setSaving] = useState<string | null>(null);
+  // The API returns the whole settings document. Serialize writes so an earlier
+  // response cannot overwrite a later change, but keep unrelated switches usable.
+  const queue = useRef(Promise.resolve());
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
 
-  async function save(key: string, input: Parameters<typeof saveNotificationSettings>[0]) {
-    setSaving(key);
-    try {
-      queryClient.setQueryData(settingsKey, await saveNotificationSettings(input));
-    } catch (failure) {
-      toast.error(errorMessage(failure, "暫時無法儲存通知設定。"));
-    } finally {
-      setSaving((current) => (current === key ? null : current));
-    }
+  function save(key: string, input: Parameters<typeof saveNotificationSettings>[0]) {
+    setSaving((current) => new Set(current).add(key));
+    queue.current = queue.current.then(async () => {
+      try {
+        queryClient.setQueryData(settingsKey, await saveNotificationSettings(input));
+      } catch (failure) {
+        toast.error(errorMessage(failure, "暫時無法儲存通知設定。"));
+      } finally {
+        setSaving((current) => {
+          const next = new Set(current);
+          next.delete(key);
+          return next;
+        });
+      }
+    });
   }
 
   return (
-    <>
-      {settings.status !== "ready" ? (
-        <PageState
-          status={settings.status}
-          message={settings.status === "error" ? settings.message : undefined}
-          onRetry={reload}
-          skeleton={<ListSkeleton rows={4} />}
-        />
-      ) : (
+    <PageState
+      status={settings.status}
+      message={settings.status === "error" ? settings.message : undefined}
+      onRetry={reload}
+      skeleton={<ListSkeleton variant="toggle" caption groups={3} rows={4} />}
+    >
+      {settings.status === "ready" && (
         <>
           <Section label="紀錄">
             <NavigationRow
@@ -93,19 +97,19 @@ function Settings({ openHistory }: { openHistory: () => void }) {
               onNavigate={openHistory}
             />
           </Section>
-          <Matrix
+          <ChannelGroups
             settings={settings.value}
             saving={saving}
             onChange={(row, channel, enabled) =>
-              void save(`${row.category}:${channel}`, {
+              save(`${row.category}:${channel}`, {
                 preferences: [{ category: row.category, channel, enabled }],
               })
             }
           />
           <Quiet
             value={settings.value.quietHours}
-            saving={saving === "quiet"}
-            onChange={(quietHours) => void save("quiet", { quietHours })}
+            saving={saving.has("quiet")}
+            onChange={(quietHours) => save("quiet", { quietHours })}
           />
           <PushDevices
             settings={settings.value}
@@ -113,89 +117,52 @@ function Settings({ openHistory }: { openHistory: () => void }) {
           />
         </>
       )}
-    </>
+    </PageState>
   );
 }
 
-function Matrix({
+function ChannelGroups({
   settings,
   saving,
   onChange,
 }: {
   settings: NotificationSettings;
-  /** The row being saved, if any: only its switch waits. */
-  saving: string | null;
+  saving: ReadonlySet<string>;
   onChange: (row: CategoryRow, channel: Channel, enabled: boolean) => void;
 }) {
-  return (
-    <InsetGroup
-      caption="通知方式"
-      info={[
-        "站內通知會出現在鈴鐺裡。",
-        ...settings.categories.map((row) => `${row.label}：${row.hint}。`),
-      ].join(" ")}
-    >
-      <li>
-        <table className="w-full">
-          <caption className="sr-only">每一類通知的接收方式</caption>
-          <thead>
-            <tr>
-              <th
-                scope="col"
-                className="px-4 pt-3 pb-1 text-left text-[13px] font-normal text-muted-foreground"
-              >
-                類別
-              </th>
-              {columns.map((column) => (
-                <th
-                  key={column.channel}
-                  scope="col"
-                  className="w-14 pt-3 pb-1 text-center text-[13px] font-normal text-muted-foreground last:pr-2 sm:w-16"
-                >
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {settings.categories.map((row) => (
-              <tr key={row.category} className="[&+&>*]:border-t [&+&>*]:border-border/80">
-                <th scope="row" className="min-h-12 py-3 pl-4 text-left text-[15px] font-normal">
+  return channels.map(({ channel, label }) => {
+    const rows = settings.categories.filter((row) => !row.unavailable.includes(channel));
+    if (!rows.length) return null;
+    const info =
+      channel === "inbox"
+        ? ["站內通知會出現在鈴鐺裡。", ...rows.map((row) => `${row.label}：${row.hint}。`)].join(
+            " ",
+          )
+        : undefined;
+    return (
+      <Section key={channel} caption={label} info={info}>
+        {rows.map((row) => {
+          const locked = row.required.includes(channel);
+          return (
+            <ToggleRow
+              key={row.category}
+              label={
+                <>
                   {row.label}
-                </th>
-                {columns.map((column) => {
-                  const required = row.required.includes(column.channel);
-                  // Not offered at all in this category.
-                  if (row.unavailable.includes(column.channel))
-                    return (
-                      <td
-                        key={column.channel}
-                        className="py-3 text-center align-middle text-muted-foreground last:pr-2"
-                      >
-                        <span aria-hidden>–</span>
-                        <span className="sr-only">{`${row.label}不提供${column.label}`}</span>
-                      </td>
-                    );
-                  const busy = saving === `${row.category}:${column.channel}`;
-                  return (
-                    <td key={column.channel} className="py-3 text-center align-middle last:pr-2">
-                      <Switch
-                        aria-label={`${row.label}：${column.label}${required ? "（不能關閉）" : ""}`}
-                        checked={row.channels[column.channel]}
-                        aria-busy={busy || undefined}
-                        disabled={required || busy}
-                        onCheckedChange={(enabled) => onChange(row, column.channel, enabled)}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </li>
-    </InsetGroup>
-  );
+                  <span className="sr-only">：{label}</span>
+                </>
+              }
+              detail={locked ? "不能關閉" : undefined}
+              checked={row.channels[channel]}
+              disabled={locked}
+              busy={saving.has(`${row.category}:${channel}`)}
+              onChange={(enabled) => onChange(row, channel, enabled)}
+            />
+          );
+        })}
+      </Section>
+    );
+  });
 }
 
 function Quiet({
@@ -211,10 +178,10 @@ function Quiet({
   const set = (patch: Partial<QuietHours>) =>
     onChange({ start: 22 * 60, end: 7 * 60, ...value, timeZone: zone, ...patch });
   return (
-    <InsetGroup
+    <Section
       caption="勿擾時段"
       info="這段時間的推播會延到結束後才送出。"
-      footnote={value ? `時區 ${zone}` : undefined}
+      footer={value ? `時區 ${zone}` : undefined}
     >
       <ToggleRow
         icon={Moon}
@@ -245,7 +212,7 @@ function Quiet({
           </FieldRow>
         </>
       )}
-    </InsetGroup>
+    </Section>
   );
 }
 
