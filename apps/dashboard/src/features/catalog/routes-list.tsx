@@ -1,3 +1,4 @@
+import { tourAnchors } from "@/features/tours/catalog";
 import { CheckCircle2, Clock3, Network, Plus, RouteOff, TriangleAlert } from "lucide-react";
 import { ListToolbar } from "@/components/list-toolbar";
 import { RefreshButton } from "@/components/page-layout";
@@ -185,30 +186,32 @@ export function RoutesList({
       <GatewayLine data={data} sync={sync} />
 
       {data.routes.length === 0 ? (
-        <PlainEmpty
-          title="還沒有自架服務"
-          hint={
-            !data.suffix
-              ? "伺服器尚未設定自架服務網域"
-              : canCreate
-                ? `例如讓 notebook.${suffix} 連到內網的 Jupyter`
-                : isAdmin
-                  ? "先設定可轉送網段"
-                  : "管理員設定可轉送網段後即可新增"
-          }
-          action={
-            (canCreate || (isAdmin && data.suffix)) && (
-              <Button
-                className="rounded-full"
-                variant={canCreate ? "default" : "ghost"}
-                onClick={() => (canCreate ? create() : openNetworks())}
-              >
-                {canCreate ? <Plus /> : <Network />}
-                {canCreate ? "新增第一個自架服務" : "設定網段"}
-              </Button>
-            )
-          }
-        />
+        <div data-tour={tourAnchors.routes}>
+          <PlainEmpty
+            title="還沒有自架服務"
+            hint={
+              !data.suffix
+                ? "伺服器尚未設定自架服務網域"
+                : canCreate
+                  ? `例如讓 notebook.${suffix} 連到內網的 Jupyter`
+                  : isAdmin
+                    ? "先設定可轉送網段"
+                    : "管理員設定可轉送網段後即可新增"
+            }
+            action={
+              (canCreate || (isAdmin && data.suffix)) && (
+                <Button
+                  className="rounded-full"
+                  variant={canCreate ? "default" : "ghost"}
+                  onClick={() => (canCreate ? create() : openNetworks())}
+                >
+                  {canCreate ? <Plus /> : <Network />}
+                  {canCreate ? "新增第一個自架服務" : "設定網段"}
+                </Button>
+              )
+            }
+          />
+        </div>
       ) : (
         <>
           <ListToolbar
@@ -233,60 +236,64 @@ export function RoutesList({
           <p className="sr-only" aria-live="polite">
             顯示 {shown.length} 個自架服務
           </p>
-          {shown.length === 0 ? (
-            <PlainEmpty
-              title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的自架服務"}
-              hint="換個關鍵字或篩選條件看看。"
-              action={
-                narrowed && (
-                  <Button
-                    variant="ghost"
-                    className="rounded-full"
-                    onClick={() => setQuery({ ...routeQueryDefaults, sort: query.sort })}
-                  >
-                    清除篩選
-                  </Button>
-                )
-              }
-            />
-          ) : (
-            <RowGroup title="自架服務" count={shown.length}>
-              <CatalogRows
-                label="自架服務"
-                columnWidths={["md:w-14", "md:w-32"]}
-                onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
-                rows={shown.map((route): CatalogRow => {
-                  const status: CatalogRow["status"] = [];
-                  if (unserved.has(route.id))
-                    status.push({
-                      label: outside.has(route.id) ? "不在核准網段" : "閘道未提供",
-                      tone: "warn",
-                    });
-                  else if (syncOf(route) === "syncing") status.push({ label: "同步中" });
-                  if (!route.enabled) status.push({ label: "已停用" });
-                  return {
-                    id: route.id,
-                    href: hrefOf(route.applicationId),
-                    icon: route.enabled ? accessMeta[accessOf(route.accessPolicy)].icon : RouteOff,
-                    iconClass: kindMeta.route.text,
-                    title: route.name,
-                    address: route.hostname,
-                    detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}`,
-                    columns: [
-                      { label: route.ingress === "WAN" ? "外部" : "內網" },
-                      {
-                        label: accessMeta[accessOf(route.accessPolicy)].label,
-                        sub: route.sourceAllowlist.length ? "· 限 IP" : undefined,
-                        tone: route.accessPolicy.mode === "PUBLIC" ? "bad" : undefined,
-                      },
-                    ],
-                    status,
-                    muted: !route.enabled,
-                  };
-                })}
+          <div data-tour={tourAnchors.routes}>
+            {shown.length === 0 ? (
+              <PlainEmpty
+                title={query.q.trim() ? `找不到「${query.q.trim()}」` : "沒有符合的自架服務"}
+                hint="換個關鍵字或篩選條件看看。"
+                action={
+                  narrowed && (
+                    <Button
+                      variant="ghost"
+                      className="rounded-full"
+                      onClick={() => setQuery({ ...routeQueryDefaults, sort: query.sort })}
+                    >
+                      清除篩選
+                    </Button>
+                  )
+                }
               />
-            </RowGroup>
-          )}
+            ) : (
+              <RowGroup title="自架服務" count={shown.length}>
+                <CatalogRows
+                  label="自架服務"
+                  columnWidths={["md:w-14", "md:w-32"]}
+                  onOpen={(id) => open(data.routes.find((route) => route.id === id)!.applicationId)}
+                  rows={shown.map((route): CatalogRow => {
+                    const status: CatalogRow["status"] = [];
+                    if (unserved.has(route.id))
+                      status.push({
+                        label: outside.has(route.id) ? "不在核准網段" : "閘道未提供",
+                        tone: "warn",
+                      });
+                    else if (syncOf(route) === "syncing") status.push({ label: "同步中" });
+                    if (!route.enabled) status.push({ label: "已停用" });
+                    return {
+                      id: route.id,
+                      href: hrefOf(route.applicationId),
+                      icon: route.enabled
+                        ? accessMeta[accessOf(route.accessPolicy)].icon
+                        : RouteOff,
+                      iconClass: kindMeta.route.text,
+                      title: route.name,
+                      address: route.hostname,
+                      detail: `→ ${upstreamText(route).replace(/^https?:\/\//, "")}`,
+                      columns: [
+                        { label: route.ingress === "WAN" ? "外部" : "內網" },
+                        {
+                          label: accessMeta[accessOf(route.accessPolicy)].label,
+                          sub: route.sourceAllowlist.length ? "· 限 IP" : undefined,
+                          tone: route.accessPolicy.mode === "PUBLIC" ? "bad" : undefined,
+                        },
+                      ],
+                      status,
+                      muted: !route.enabled,
+                    };
+                  })}
+                />
+              </RowGroup>
+            )}
+          </div>
         </>
       )}
     </>

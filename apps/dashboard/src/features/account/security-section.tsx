@@ -14,8 +14,7 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/page-layout";
 import { TabCount } from "@/components/resource-tabs";
-import { SectionLayout } from "@/components/section-layout";
-import { ViewTransition } from "@/components/view-transition";
+import { belowPath, SectionLayout } from "@/components/section-layout";
 import { MyTokensPage } from "@/features/access-tokens/tokens-page";
 import { usePathname } from "@/hooks/use-pathname";
 import { securityCrumbs } from "./crumbs";
@@ -85,7 +84,7 @@ export function SecuritySection({
   const pathname = usePathname();
   const tab = tabOf(route);
   const current = tabs.find((item) => item.value === tab)!;
-  const atTab = pathname === current.href;
+  const below = pathname === current.href ? null : belowPath(pathname, current.href);
   const client = useQueryClient();
   // The checklist's reads are every tab's reads; its count is the 概覽 badge.
   const { checks } = useSecurityChecks();
@@ -120,36 +119,30 @@ export function SecuritySection({
       break;
   }
 
-  const shown = tabs;
   return (
-    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
-      {atTab ? (
-        <SectionLayout
-          label="帳號安全頁面"
+    <SectionLayout
+      below={below}
+      label="帳號安全頁面"
+      title="帳號安全"
+      crumbs={securityCrumbs()}
+      header={
+        <PageHeader
+          phoneTitle="large"
+          breadcrumbs={securityCrumbs()}
           title="帳號安全"
-          crumbs={securityCrumbs()}
-          header={
-            <PageHeader
-              breadcrumbs={securityCrumbs()}
-              title="帳號安全"
-              info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
-              refreshing={refreshing}
-            />
-          }
-          pages={shown.map((item) => ({
-            ...item,
-            badge:
-              item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
-          }))}
-          value={tab}
-          root="overview"
-          phoneRoot="content"
-        >
-          {content}
-        </SectionLayout>
-      ) : (
-        content
-      )}
-    </ViewTransition>
+          info={`${me.displayName}（@${me.username}）的登入方式與裝置。`}
+          refreshing={refreshing}
+        />
+      }
+      pages={tabs.map((item) => ({
+        ...item,
+        badge: item.value === "overview" ? <TabCount value={pendingChecks(checks)} /> : undefined,
+      }))}
+      value={tab}
+      root="overview"
+      phoneRoot="content"
+    >
+      {content}
+    </SectionLayout>
   );
 }

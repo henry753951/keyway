@@ -1,8 +1,8 @@
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ActionRow, CopyRow, RowButton, ValueRow } from "@/ui/list";
 import { createChallengeCache } from "@/features/auth/lib/passkey-challenge";
 import { getRevealOptions } from "./client";
-import { CopyButton } from "./copy-button";
 import { revealPassword, VaultError, vaultMessages } from "./vault";
 
 const VISIBLE_MS = 60_000;
@@ -33,12 +33,14 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
   }, [shown]);
 
   async function reveal() {
+    if (busy) return;
     // Taken before anything is awaited, so the Passkey request starts within the click.
     const pending = revealPassword(userId, challenge.take());
     setBusy(true);
     setProblem("");
     try {
-      setShown(await pending);
+      const value = await pending;
+      if (document.visibilityState !== "hidden") setShown(value);
     } catch (error) {
       const message =
         error instanceof VaultError ? vaultMessages[error.problem] : vaultMessages.failed;
@@ -48,43 +50,30 @@ export function SavedPassword({ userId, setAt }: { userId: string; setAt: string
     }
   }
 
+  if (shown !== null)
+    return (
+      <>
+        <CopyRow label="SMB 密碼" value={shown} detail="一分鐘後自動隱藏。" />
+        <ActionRow icon={EyeOff} label="隱藏密碼" onClick={() => setShown(null)} />
+      </>
+    );
   return (
-    <div className="px-4 py-2.5">
-      <div className="flex min-h-9 items-center gap-3">
-        <span className="min-w-0 flex-1">
-          <span className="block text-[12px] text-muted-foreground">SMB 密碼</span>
-          {shown === null ? (
-            <span className="block text-[13px] text-muted-foreground">
-              設定於 {new Date(setAt).toLocaleDateString()}
-            </span>
-          ) : (
-            <code className="block font-mono text-[14px] break-all select-all">{shown}</code>
-          )}
+    <ValueRow
+      label="SMB 密碼"
+      detail={
+        <span aria-live="polite">
+          {problem || `設定於 ${new Date(setAt).toLocaleDateString()}`}
         </span>
-        {shown !== null && <CopyButton value={shown} label="SMB 密碼" />}
-        <button
-          type="button"
-          onClick={() => (shown === null ? void reveal() : setShown(null))}
-          onPointerEnter={shown === null ? getReady : undefined}
-          onPointerDown={shown === null ? getReady : undefined}
-          onFocus={shown === null ? getReady : undefined}
-          disabled={busy}
-          aria-label={shown === null ? "用 Passkey 顯示密碼" : "隱藏密碼"}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-primary hover:bg-muted disabled:opacity-60"
-        >
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : shown === null ? (
-            <Eye className="size-4" aria-hidden />
-          ) : (
-            <EyeOff className="size-4" aria-hidden />
-          )}
-          {shown === null ? "顯示" : "隱藏"}
-        </button>
-      </div>
-      <p aria-live="polite" className="text-[13px] text-muted-foreground empty:hidden">
-        {problem || (shown !== null ? "一分鐘後自動隱藏。" : "")}
-      </p>
-    </div>
+      }
+      trailing={
+        // Priming on pointer or focus, so the click can start the Passkey request at once.
+        <span onPointerEnter={getReady} onPointerDown={getReady} onFocus={getReady}>
+          <RowButton busy={busy} label="用 Passkey 顯示密碼" onClick={() => void reveal()}>
+            {!busy && <Eye className="size-4" aria-hidden />}
+            顯示
+          </RowButton>
+        </span>
+      }
+    />
   );
 }

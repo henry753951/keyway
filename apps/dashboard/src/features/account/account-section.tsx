@@ -5,8 +5,7 @@ import type { Me } from "@/api/contract";
 import type { RoutePath } from "@/app/routes";
 import { PageHeader } from "@/components/page-layout";
 import { AppWindow, Bell, HardDrive, UserRound, type LucideIcon } from "lucide-react";
-import { SectionLayout } from "@/components/section-layout";
-import { ViewTransition } from "@/components/view-transition";
+import { belowPath, SectionLayout } from "@/components/section-layout";
 import { getMyNas } from "@/features/nas/client";
 import { NasAccountPage } from "@/features/nas/account-page";
 import { getNotificationSettings } from "@/features/notifications/client";
@@ -52,7 +51,7 @@ export function AccountSection({
   const client = useQueryClient();
   const tab = tabOf(route);
   const current = tabs.find((item) => item.value === tab)!;
-  const atTab = pathname === current.href;
+  const below = pathname === current.href ? null : belowPath(pathname, current.href);
   const refreshing =
     useIsFetching({ queryKey: settingsKey }) + useIsFetching({ queryKey: ["nas", "me"] }) > 0;
   useEffect(() => {
@@ -77,30 +76,26 @@ export function AccountSection({
       <AccountPage me={me} goTo={navigate} onMeChanged={onMeChanged} />
     );
   return (
-    <ViewTransition viewKey={atTab ? "tabs" : `below/${tab}`} depth={atTab ? 0 : 1}>
-      {atTab ? (
-        <SectionLayout
-          label="個人資料頁面"
+    <SectionLayout
+      below={below}
+      label="個人資料頁面"
+      title="個人資料"
+      crumbs={accountCrumbs()}
+      header={
+        <PageHeader
+          phoneTitle="large"
+          breadcrumbs={accountCrumbs()}
           title="個人資料"
-          crumbs={accountCrumbs()}
-          header={
-            <PageHeader
-              breadcrumbs={accountCrumbs()}
-              title="個人資料"
-              info="帳號資料、通知方式與 NAS 帳號。"
-              refreshing={refreshing}
-            />
-          }
-          pages={tabs}
-          value={tab}
-          root="profile"
-          phoneRoot="list+content"
-        >
-          {content}
-        </SectionLayout>
-      ) : (
-        content
-      )}
-    </ViewTransition>
+          info="帳號資料、通知方式與 NAS 帳號。"
+          refreshing={refreshing}
+        />
+      }
+      pages={tabs}
+      value={tab}
+      root="profile"
+      phoneRoot="list+content"
+    >
+      {content}
+    </SectionLayout>
   );
 }

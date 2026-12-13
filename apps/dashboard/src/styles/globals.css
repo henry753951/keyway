@@ -3,6 +3,15 @@
 @import "tw-animate-css";
 @import "../ui/styles/index.css";
 
+/* Keep Safari's long-press menu for application URLs, including shortcuts, without
+   changing the app's own long-press controls in the navigation and settings. */
+@media (hover: none) and (pointer: coarse) {
+  a[data-app-launch],
+  [data-app-launch-row] a[href] {
+    -webkit-touch-callout: default;
+  }
+}
+
 /* Design tokens: cool neutrals, graphite primary, one blue for links, focus and markers. */
 :root {
   --radius: 0.625rem;

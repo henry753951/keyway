@@ -36,8 +36,8 @@ test("every shipped tour is well formed, with the documented ids", () => {
   expect(isTourId("nope")).toBe(false);
 });
 
-test("only members and administrators can launch the two supported workflows", () => {
-  expect(tourIds).toEqual(["app.add", "announce.post"]);
+test("only members and administrators can launch all supported workflows", () => {
+  expect(tourIds).toEqual(["app.add", "guest.invite", "announce.post"]);
   for (const tour of tours) {
     expect(tour.available?.({ roles: ["admin"] })).toBe(true);
     expect(tour.available?.({ roles: ["member"] })).toBe(true);
@@ -161,4 +161,23 @@ test("?tour= accepts ids only", () => {
   expect(tourFromSearch("?tour=app.add&x=1")).toBe("app.add");
   expect(tourFromSearch("?tour=<script>")).toBeNull();
   expect(tourFromSearch("")).toBeNull();
+});
+
+test("guest invitation follows the route and sheet and waits for a real save", () => {
+  const invite = tours.find((tour) => tour.id === "guest.invite")!;
+  const path = invite.start + "/a/example";
+  let step = begin(invite);
+  for (const [index, ending] of ["", "/access", "/access/externals", "/access/guests"].entries()) {
+    step = advance(invite, step, visit(path + ending));
+    expect(step.index).toBe(index + 1);
+  }
+  const sheet = advance(invite, step, { type: "visible", anchor: "externals-sheet" });
+  expect(sheet.index).toBe(5);
+  expect(advance(invite, sheet, visit(path + "/access/guests"))).toBe(sheet);
+  expect(advance(invite, sheet, visit(path + "/access"))).toEqual({ ...sheet, index: 2 });
+  expect(advance(invite, sheet, { type: "gone", anchor: "externals-sheet" })).toBe(sheet);
+  expect(advance(invite, sheet, { type: "success", id: "announce.post" })).toBe(sheet);
+  expect(advance(invite, sheet, { type: "success", id: invite.id }).status).toBe("done");
+  const cancelled = advance(invite, sheet, { type: "end" });
+  expect(advance(invite, cancelled, { type: "success", id: invite.id }).status).toBe("ended");
 });

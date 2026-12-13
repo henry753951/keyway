@@ -1,3 +1,4 @@
+import { openExternalApp } from "@/lib/app-launch";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- the ARIA combobox pattern: a div listbox of div options, which <select>/<datalist> cannot style or group */
 import {
   AppWindow,
@@ -83,7 +84,7 @@ export function CommandPalette({
     // The destination takes focus (the page's main), not the element left behind.
     returnFocus.current = null;
     onOpenChange(false);
-    if (item.external) window.open(item.href, "_blank", "noopener,noreferrer");
+    if (item.external) openExternalApp(item.href);
     else navigate(item.href);
   };
   return (

@@ -1,11 +1,10 @@
-import { LogOut, Search, Shield, ShieldCheck, UserRound } from "lucide-react";
+import { Compass, LogOut, Search, Shield, ShieldCheck, UserRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Me } from "@/api/contract";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { pageInfo, useNavBarState } from "@/ui/nav-bar-state";
 import { AppShell as SharedAppShell, topBarClass } from "@/ui/app-shell";
-import { useGettingStarted } from "@/features/getting-started/setup-card";
 import { tabBarUpdate, tabNodes } from "../tab-bar";
 import {
   DropdownMenu,
@@ -44,6 +43,8 @@ function AccountMenu({
   onSwitch,
   onSignOut,
   signingOut,
+  onOpenSetup,
+  setupLabel,
   compact,
 }: {
   me: Me;
@@ -52,10 +53,11 @@ function AccountMenu({
   onSwitch: (to: ConsoleContext) => void;
   onSignOut: () => void;
   signingOut: boolean;
+  onOpenSetup: () => void;
+  setupLabel: string;
   compact?: boolean;
 }) {
   const isAdmin = me.roles.includes("admin");
-  const setup = useGettingStarted();
   const other: ConsoleContext = context === "console" ? "workspace" : "console";
   return (
     <>
@@ -94,7 +96,10 @@ function AccountMenu({
             <Shield />
             帳號安全
           </DropdownMenuItem>
-          {setup.menu}
+          <DropdownMenuItem onSelect={onOpenSetup}>
+            <Compass />
+            {setupLabel}
+          </DropdownMenuItem>
           {isAdmin && (
             <>
               <DropdownMenuSeparator />
@@ -111,7 +116,6 @@ function AccountMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {setup.screen}
     </>
   );
 }
@@ -147,6 +151,8 @@ export function AppShell({
   onOpenPalette,
   onSignOut,
   signingOut,
+  onOpenSetup,
+  setupLabel,
   children,
 }: {
   me: Me;
@@ -161,6 +167,8 @@ export function AppShell({
   onOpenPalette: () => void;
   onSignOut: () => void;
   signingOut: boolean;
+  onOpenSetup: () => void;
+  setupLabel: string;
   children: ReactNode;
 }) {
   const isAdmin = me.roles.includes("admin");
@@ -188,6 +196,8 @@ export function AppShell({
       onSwitch={onSwitchContext}
       onSignOut={onSignOut}
       signingOut={signingOut}
+      onOpenSetup={onOpenSetup}
+      setupLabel={setupLabel}
       compact={compact}
     />
   );

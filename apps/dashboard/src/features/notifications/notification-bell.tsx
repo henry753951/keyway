@@ -3,7 +3,7 @@ import { Bell } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 import { getUnreadCount } from "./client";
-import { NAVIGATE_MESSAGE, followLink, registerNotificationsWorker } from "./push";
+import { NAVIGATE_MESSAGE, followLink } from "./push";
 
 export const unreadKey = ["notifications", "unread"] as const;
 export const inboxKey = ["notifications", "inbox"] as const;
@@ -22,7 +22,7 @@ export function useUnreadCount(): number {
 }
 
 /**
- * Registers the push service worker once signed in, follows its deep links inside the app,
+ * Follows the push worker’s deep links inside the app,
  * and refreshes the badge when a push arrives while the dashboard is open.
  */
 export function useNotificationWorker(navigate: (path: string) => void): void {
@@ -32,7 +32,6 @@ export function useNotificationWorker(navigate: (path: string) => void): void {
     follow.current = navigate;
   });
   useEffect(() => {
-    void registerNotificationsWorker();
     if (!("serviceWorker" in navigator)) return;
     const onMessage = (event: MessageEvent<unknown>) => {
       const data = event.data;

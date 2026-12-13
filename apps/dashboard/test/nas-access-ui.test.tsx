@@ -298,3 +298,64 @@ test("linked accounts cannot reach password controls or vault through a bookmark
       expect(html).not.toContain(text);
   }
 });
+
+function renderPersonalNas(
+  pathname: string,
+  options: { linked: boolean; passwordEnabled?: boolean; setAt?: string; status?: string },
+) {
+  Object.defineProperty(globalThis, "window", {
+    value: Object.assign(new EventTarget(), { location: { pathname } }),
+    configurable: true,
+  });
+  const data = nasData(true);
+  const client = new QueryClient();
+  client.setQueryData(["nas", "me"], {
+    configured: true,
+    dsmUrl: data.dsmUrl,
+    smbPath: "\\\\nas.example.test\\home",
+    passwordEnabled: options.passwordEnabled,
+    account: {
+      ...data.items[0],
+      linked: options.linked,
+      nasUid: 1047,
+      status: options.status ?? "ACTIVE",
+      passwordSetAt: options.setAt ?? null,
+    },
+  });
+  return render(<NasAccountPage />, client);
+}
+
+test("the NAS overview keeps original credentials and only offers the granted password actions", () => {
+  const overview = "/account/nas";
+  const form = overview + "/password";
+  const linked = { linked: true, passwordEnabled: true };
+  const html = renderPersonalNas(overview, linked);
+  for (const text of [
+    "複製NAS 帳號",
+    "伺服器位址",
+    "掛載步驟",
+    "更換 SMB 密碼",
+    "原有密碼仍可使用",
+    "data-app-launch-row",
+  ])
+    expect(html).toContain(text);
+  for (const text of ["尚未設定", "設定 SMB 密碼", "用 Passkey 顯示密碼"])
+    expect(html).not.toContain(text);
+  const saved = { ...linked, setAt: "2026-12-01T00:00:00.000Z" };
+  expect(renderPersonalNas(overview, saved)).toContain("用 Passkey 顯示密碼");
+  expect(renderPersonalNas(overview, { ...saved, status: "DISABLED" })).not.toContain(
+    "用 Passkey 顯示密碼",
+  );
+  for (const pathname of [overview, form]) {
+    const locked = renderPersonalNas(pathname, { ...saved, passwordEnabled: false });
+    expect(locked).toContain("沿用原有 SMB 密碼");
+    expect(locked).not.toContain("用 Passkey 顯示密碼");
+    expect(locked).not.toContain("產生並設定新密碼");
+  }
+  expect(renderPersonalNas(overview, { linked: false })).toContain("設定 SMB 密碼");
+  for (const options of [linked, { linked: false }]) {
+    const page = renderPersonalNas(form, options);
+    for (const text of ["產生並設定新密碼", "自己輸入密碼", "Passkey"])
+      expect(page).toContain(text);
+  }
+});

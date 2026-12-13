@@ -1,3 +1,4 @@
+import { AppLaunchRow } from "@/components/app-launch-link";
 import {
   ArrowUpRight,
   BookOpen,
@@ -8,17 +9,17 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { useState } from "react";
-import { FlowDialog } from "@/components/flow-dialog";
-import { InsetGroup, Row } from "@/components/inset-group";
-import { DataState, EmptyState } from "@/components/page-layout";
-import { TabIntro } from "@/components/tab-intro";
-import { ViewTransition } from "@/components/view-transition";
+import { CopyRow, NavigationRow, Section, ValueRow } from "@/ui/list";
+import { EmptyState, PageState } from "@/ui/page-layout";
+import { ListSkeleton } from "@/ui/skeleton";
+import { TabIntro } from "@/ui/tab-intro";
+import { ViewTransition } from "@/ui/view-transition";
 import { useResource } from "@/hooks/use-resource";
-import { useNestedPages } from "@/lib/nested-pages";
+import { useNestedPages } from "@/ui/navigation/nested-pages";
+import { FlowDialog } from "@/ui/flow-dialog";
 import { accountCrumbs } from "@/features/account/crumbs";
-import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { ConnectGuide } from "./connect-guide";
-import { CopyButton } from "./copy-button";
+import { getMyNas, nasStatus, type NasAccount } from "./client";
 import { PasswordView } from "./password-view";
 import { SavedPassword } from "./saved-password";
 import { parseSmbPath, smbAddress, visitorDesktopOs } from "./smb";
@@ -32,59 +33,75 @@ const parseView = (pathname: string): View =>
 const viewPath = (view: View) => (view.name === "password" ? `${BASE}/password` : BASE);
 
 /**
- * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). A hero shows the account and the normal way in (single sign-on); mounting
- * folders (SMB) and its separate password follow, and the password has its own page because
- * it signs in on its own.
+ * 個人資料 › NAS 帳號 (a tab of the account section, whose header names it). The account and the
+ * normal way in (single sign-on) first; then what mounting folders (SMB) needs: the address and
+ * the separate password, which has its own page because it signs in on its own. Mounting instructions stay in the local guide.
  */
 export function NasAccountPage() {
   const [resource, reload] = useResource(getMyNas, ["nas", "me"], false, true);
   const { view, go, back } = useNestedPages(parseView, viewPath);
+  const skeleton = (
+    <>
+      <ListSkeleton variant="value" rows={3} />
+      <ListSkeleton variant="navigation" caption rows={2} />
+    </>
+  );
+  // Both returns are one PageState, so a placeholder that appeared keeps its minimum and fades.
   if (resource.status !== "ready")
     return (
-      <DataState
+      <PageState
         status={resource.status}
         message={resource.status === "error" ? resource.message : undefined}
         onRetry={reload}
+        skeleton={skeleton}
       />
     );
   const data = resource.value;
   const account = data.account;
+  // Older servers do not grant linked accounts the ability to change DSM credentials.
+  const passwordEnabled = Boolean(
+    account && (!account.linked || ("passwordEnabled" in data && data.passwordEnabled === true)),
+  );
   return (
-    <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
-      {view.name === "password" && account && !account.linked && data.configured ? (
-        <PasswordView
-          account={account}
-          crumbs={accountCrumbs(
-            { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
-            { label: "SMB 密碼", href: viewPath(view) },
-          )}
-          onDone={() => {
-            reload();
-            back({ name: "overview" });
-          }}
-          onUnknown={reload}
-        />
-      ) : (
-        <>
-          {!data.configured ? (
-            <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
-          ) : !account ? (
-            <EmptyState
-              icon={<HardDrive />}
-              title="還沒有 NAS 帳號"
-              info="請管理員為你開通，開通後會收到通知。"
-            />
-          ) : (
-            <Overview
-              account={account}
-              dsmUrl={data.dsmUrl}
-              smbPath={data.smbPath}
-              openPassword={() => go({ name: "password" })}
-            />
-          )}
-        </>
-      )}
-    </ViewTransition>
+    <PageState status="ready" skeleton={skeleton}>
+      <ViewTransition viewKey={viewPath(view)} depth={view.name === "overview" ? 0 : 1}>
+        {view.name === "password" && account && data.configured && passwordEnabled ? (
+          <PasswordView
+            account={account}
+            key={account.userId}
+            crumbs={accountCrumbs(
+              { label: "NAS 帳號", href: BASE, onNavigate: () => back({ name: "overview" }) },
+              { label: "SMB 密碼", href: viewPath(view) },
+            )}
+            onDone={() => {
+              reload();
+              back({ name: "overview" });
+            }}
+            onUnknown={reload}
+          />
+        ) : (
+          <>
+            {!data.configured ? (
+              <EmptyState icon={<HardDrive />} title="NAS 帳號服務尚未啟用" />
+            ) : !account ? (
+              <EmptyState
+                icon={<HardDrive />}
+                title="還沒有 NAS 帳號"
+                info="請管理員為你開通，開通後會收到通知。"
+              />
+            ) : (
+              <Overview
+                account={account}
+                dsmUrl={data.dsmUrl}
+                passwordEnabled={passwordEnabled}
+                smbPath={data.smbPath}
+                openPassword={() => go({ name: "password" })}
+              />
+            )}
+          </>
+        )}
+      </ViewTransition>
+    </PageState>
   );
 }
 
@@ -111,130 +128,126 @@ function Overview({
   dsmUrl,
   smbPath,
   openPassword,
+  passwordEnabled,
 }: {
   account: NasAccount;
+  passwordEnabled: boolean;
   dsmUrl: string | null;
   smbPath: string | null;
   openPassword: () => void;
 }) {
   const active = account.status === "ACTIVE";
+  const [help, setHelp] = useState(false);
   const tier = tiers[account.tier];
   return (
     <>
-      <TabIntro>
-        {account.linked ? "沿用原 NAS 帳號，群組與資料夾權限由 DSM 管理。" : tier.info}
-      </TabIntro>
-      <InsetGroup
+      <TabIntro
+        info={account.linked ? "沿用原 NAS 帳號，群組與資料夾權限由 DSM 管理。" : tier.info}
+      />
+      <Section
         label="NAS 帳號"
-        footnote={
-          account.linked
-            ? "沿用原有 SMB 密碼，請在 DSM 管理。"
-            : active
-              ? dsmUrl
+        footer={
+          !active
+            ? `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
+            : account.linked && !passwordEnabled
+              ? "沿用原有 SMB 密碼，請在 DSM 管理。"
+              : dsmUrl
                 ? "網頁版用 Keyway 帳號直接登入。"
                 : undefined
-              : `帳號${nasStatus[account.status]}，暫時無法登入 NAS。`
         }
       >
-        <Row
+        <CopyRow
           icon={HardDrive}
-          label={<span className="font-mono">{account.username}</span>}
+          label="NAS 帳號"
+          value={account.username}
           detail={account.linked ? "已綁定原帳號" : tier.label}
-          trailing={<CopyButton value={account.username} label="NAS 帳號" />}
         />
-        {account.linked && <Row icon={Hash} label="DSM UID" value={account.nasUid ?? "—"} />}
-        <Row
+        {account.linked && <ValueRow icon={Hash} label="DSM UID" value={account.nasUid ?? "—"} />}
+        <ValueRow
           icon={RefreshCcw}
           label="狀態"
           value={sync[account.status].label}
           tone={sync[account.status].tone}
         />
         {dsmUrl && (
-          <Row icon={ArrowUpRight} label="開啟 NAS 網頁版" action href={dsmUrl} external />
-        )}
-      </InsetGroup>
-
-      {smbPath && (
-        <Mounting smbPath={smbPath} username={account.username} linked={account.linked} />
-      )}
-
-      {!account.linked && (
-        <InsetGroup
-          caption="SMB 密碼"
-          info="只用於掛載資料夾，和 Keyway 登入分開。設定後可用 Passkey 加密保存，之後在這裡再次查看。"
-        >
-          {account.passwordSetAt && account.status === "ACTIVE" && (
-            <li>
-              <SavedPassword userId={account.userId} setAt={account.passwordSetAt} />
-            </li>
-          )}
-          <Row
-            icon={KeyRound}
-            label={account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
-            value={account.passwordSetAt ? undefined : "尚未設定"}
-            tone="warn"
-            href={viewPath({ name: "password" })}
-            onNavigate={openPassword}
+          <AppLaunchRow
+            icon={ArrowUpRight}
+            title="開啟 NAS 網頁版"
+            action
+            href={dsmUrl}
+            tour="nas-account"
           />
-        </InsetGroup>
+        )}
+      </Section>
+
+      {(smbPath || passwordEnabled) && (
+        <Section
+          caption="在電腦上掛載"
+          info="在 Finder 或檔案總管掛載資料夾前，請先連上內部網路或 VPN。SMB 密碼和 Keyway 登入分開。"
+          footer={
+            account.linked && passwordEnabled && !account.passwordSetAt
+              ? "原有密碼仍可使用。更換後，請更新電腦上儲存的密碼。"
+              : undefined
+          }
+        >
+          {smbPath && <ServerAddress smbPath={smbPath} />}
+          {passwordEnabled && account.passwordSetAt && active && (
+            <SavedPassword
+              key={account.userId + ":" + account.version}
+              userId={account.userId}
+              setAt={account.passwordSetAt}
+            />
+          )}
+          {passwordEnabled && (
+            <NavigationRow
+              icon={KeyRound}
+              title={account.linked || account.passwordSetAt ? "更換 SMB 密碼" : "設定 SMB 密碼"}
+              value={!account.linked && !account.passwordSetAt ? "尚未設定" : undefined}
+              tone="warn"
+              href={viewPath({ name: "password" })}
+              onNavigate={openPassword}
+              tour="nas-password"
+            />
+          )}
+          {smbPath && (
+            <NavigationRow icon={BookOpen} title="掛載步驟" onClick={() => setHelp(true)} />
+          )}
+        </Section>
+      )}
+      {smbPath && (
+        <FlowDialog
+          open={help}
+          onClose={() => setHelp(false)}
+          title="掛載 NAS 資料夾"
+          description="依電腦的系統連接 NAS 資料夾。"
+          stepKey="mount"
+        >
+          <ConnectGuide smbPath={smbPath} username={account.username} />
+          <div className="mt-7">
+            <Section caption="連不上時">
+              <li className="px-4 py-3 text-[15px] leading-relaxed">
+                先確認已連上內部網路或 VPN。
+              </li>
+              <li className="px-4 py-3 text-[15px] leading-relaxed">
+                {!passwordEnabled
+                  ? "請使用原有的 SMB 密碼，忘記密碼時請聯絡 NAS 管理員。"
+                  : "請使用 SMB 密碼，忘記密碼時可在這一頁更換。"}
+              </li>
+              <li className="px-4 py-3 text-[15px] leading-relaxed">
+                帳號狀態要是「可以使用」才能掛載；「同步中」通常幾分鐘內完成，「同步沒完成」請找管理員。
+              </li>
+            </Section>
+          </div>
+        </FlowDialog>
       )}
     </>
   );
 }
 
-/**
- * The share's address as the visitor's system takes it, and the steps to mount it (in-app 說明,
- * behind the row) instead of every system's steps written out on the page.
- */
-function Mounting({
-  smbPath,
-  username,
-  linked,
-}: {
-  smbPath: string;
-  username: string;
-  linked: boolean;
-}) {
-  const [help, setHelp] = useState(false);
+/** The share's address in the form the visitor's system takes (說明 lists both forms). */
+function ServerAddress({ smbPath }: { smbPath: string }) {
   const [os] = useState(visitorDesktopOs);
   const target = parseSmbPath(smbPath);
-  const address = target ? smbAddress(os, target) : smbPath;
-  return (
-    <>
-      <InsetGroup
-        caption="在電腦上掛載"
-        info="在 Finder 或檔案總管使用 NAS 的資料夾（SMB），需要內部網路或 VPN。SMB 密碼和 Keyway 登入分開。"
-      >
-        <Row
-          icon={FolderOpen}
-          label="伺服器位址"
-          value={<code className="font-mono text-[14px]">{address}</code>}
-          trailing={<CopyButton value={address} label="伺服器位址" />}
-        />
-        <Row icon={BookOpen} label="掛載步驟" chevron onClick={() => setHelp(true)} />
-      </InsetGroup>
-      <FlowDialog
-        open={help}
-        onClose={() => setHelp(false)}
-        title="掛載 NAS 資料夾"
-        description="依電腦的系統連接 NAS 資料夾。"
-        stepKey="mount"
-      >
-        <ConnectGuide smbPath={smbPath} username={username} />
-        <div className="mt-7">
-          <InsetGroup caption="連不上時">
-            <li className="px-4 py-3 text-[15px] leading-relaxed">先確認已連上內部網路或 VPN。</li>
-            <li className="px-4 py-3 text-[15px] leading-relaxed">
-              {linked
-                ? "請使用原有的 SMB 密碼，忘記密碼時請聯絡 NAS 管理員。"
-                : "請使用 SMB 密碼，忘記密碼時可在這一頁更換。"}
-            </li>
-            <li className="px-4 py-3 text-[15px] leading-relaxed">
-              帳號狀態要是「可以使用」才能掛載；「同步中」通常幾分鐘內完成，「同步沒完成」請找管理員。
-            </li>
-          </InsetGroup>
-        </div>
-      </FlowDialog>
-    </>
-  );
+  const value = target ? smbAddress(os, target) : smbPath;
+  return <CopyRow icon={FolderOpen} label="伺服器位址" value={value} />;
 }

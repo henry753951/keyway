@@ -12,6 +12,8 @@ import { retainKeyboardViewport } from "@/lib/keyboard-viewport";
 import { installChunkRecovery, watchForNewRelease } from "@/lib/chunk-recovery";
 import { reportRouteFailure } from "@/lib/route-diagnostics";
 import { installNavigation } from "@/lib/navigation/history";
+import { captureInstallPrompt } from "@/features/device-setup/store";
+import { registerNotificationsWorker } from "@/features/notifications/push";
 import "@/styles/globals.css";
 
 // First: it names history entries and hears popstate before the app does.
@@ -22,6 +24,8 @@ watchSlowAssets();
 lockZoomWhenInstalled();
 // Every sheet and dialog rides on the software keyboard (lib/keyboard-viewport).
 retainKeyboardViewport();
+captureInstallPrompt();
+void registerNotificationsWorker();
 window.addEventListener("vite:preloadError", (event) => {
   if ("payload" in event) reportRouteFailure(event.payload);
 });

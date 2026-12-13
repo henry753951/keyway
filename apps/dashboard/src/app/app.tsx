@@ -1,3 +1,4 @@
+import { refreshPushHere } from "@/features/notifications/push";
 import { pageWidth, pageWidthClass, paneRoutes } from "./page-width";
 import { PANES_QUERY } from "@/ui/navigation/breakpoints";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -15,7 +16,10 @@ import { takeOAuthResult } from "@/features/auth/lib/oauth-result";
 import { LoginPage } from "@/features/auth/pages/login-page";
 import { ReauthProvider } from "@/features/account/reauth/reauth-context";
 import { SignInApprovalHost } from "@/features/auth/device-approval/approval-host";
-import { PasskeySuggestion } from "@/features/account/components/passkey-suggestion";
+import { useGettingStarted } from "@/features/getting-started/use-getting-started";
+import { useGettingStartedLauncher } from "@/features/getting-started/launcher";
+import { menuLabel } from "@/features/getting-started/model";
+import { openGettingStarted, selectGettingStartedAccount } from "@/features/getting-started/store";
 // A verification step reached from another app; most visits never see it.
 const ReauthContinuePage = lazy(() =>
   import("@/features/account/reauth/reauth-continue-page").then((module) => ({
@@ -29,6 +33,11 @@ const InvitePage = lazy(() =>
 import { setTourContext, startTour, useTourActive } from "@/features/tours";
 import { tourFromSearch } from "@/features/tours/model";
 // The tour's spotlight loads with the first tour.
+const GettingStartedScreen = lazy(() =>
+  import("@/features/getting-started/getting-started-screen").then(({ GettingStartedScreen }) => ({
+    default: GettingStartedScreen,
+  })),
+);
 const TourHost = lazy(() =>
   import("@/features/tours/tour-host").then((module) => ({ default: module.TourHost })),
 );
@@ -257,11 +266,9 @@ function Dashboard({
   onMeChanged: () => Promise<void>;
 }) {
   const isAdmin = me.roles.includes("admin");
-  const [offerPasskey, setOfferPasskey] = useState(false);
   useEffect(() => {
     // Once per page load, even when React re-runs effects in development.
     const notice = pendingOAuthNotice;
-    if (notice?.kind === "signed-in" && notice.invited) setOfferPasskey(true);
     pendingOAuthNotice = null;
     if (notice?.kind === "linked") toast.success("已連結帳號，之後可以用它登入。");
     // Back from re-verifying in this window (Apple web apps): the action itself did not run.
@@ -369,7 +376,12 @@ function Dashboard({
     setRemembered(to);
     navigate(switchTarget(window.location.pathname, to));
   }
+  selectGettingStartedAccount(me.id);
+  const setup = useGettingStarted();
   const touring = useTourActive();
+  useGettingStartedLauncher(setup, returnTo !== null || touring);
+  const [setupUsed, setSetupUsed] = useState(false);
+  if (setup.open && !setupUsed) setSetupUsed(true);
   // Tours: who may run which, and how they open pages; `?tour=<id>` starts one (documentation).
   useEffect(() => {
     setTourContext({ roles: me.roles, navigate });
@@ -417,6 +429,8 @@ function Dashboard({
           onOpenPalette={() => setPaletteOpen(true)}
           onSignOut={() => void signOut()}
           signingOut={signingOut}
+          onOpenSetup={openGettingStarted}
+          setupLabel={menuLabel(setup.progress)}
         >
           {returnTo && <SsoContinue href={returnTo} />}
           <ViewTransition
@@ -448,7 +462,11 @@ function Dashboard({
           </ViewTransition>
         </AppShell>
         {!me.recoveryRequired && <SignInApprovalHost key={me.id} />}
-        <PasskeySuggestion offer={offerPasskey && !touring} />
+        {setupUsed && (
+          <Suspense fallback={null}>
+            <GettingStartedScreen setup={setup} />
+          </Suspense>
+        )}
         {tourUsed && (
           <Suspense fallback={null}>
             <TourHost />
@@ -546,9 +564,7 @@ function MemberApp() {
     if (session.status !== "ready") document.title = "Keyway";
     if (session.status === "ready") {
       // Push to this browser is tied to its session, so its own requests skip it.
-      void import("@/features/notifications/push")
-        .then(({ refreshPushHere }) => refreshPushHere())
-        .catch(() => undefined);
+      void refreshPushHere().catch(() => undefined);
     }
   }, [session.status]);
   useEffect(() => {
