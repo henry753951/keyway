@@ -358,21 +358,32 @@ test("an entry's tabs follow its kind and context", () => {
   expect(tabsOf(nas, true)).toEqual(["overview", "sso", "access", "activity", "settings"]);
 });
 
-test("新增 asks what to add and explains why a route cannot be added yet", () => {
-  const markup = (blocked: string | null) =>
+test("新增 preserves all three destinations and disabled gateway explanations", () => {
+  const markup = (kind: "bookmark" | "sso" | "route", blocked: string | null, pending = false) =>
     renderToStaticMarkup(
       <NewItemChooser
-        hrefOf={(kind) => `/admin/apps/new/${kind}`}
-        pick={() => {}}
+        kind={kind}
+        setKind={() => {}}
+        onNext={() => {}}
+        routePending={pending}
         routeBlocked={blocked}
       />,
     );
-  const open = markup(null);
-  for (const kind of ["bookmark", "sso", "route"])
-    expect(open).toContain(`href="/admin/apps/new/${kind}"`);
-  const blocked = markup("伺服器尚未設定自架服務網域");
-  expect(blocked).toContain("伺服器尚未設定自架服務網域");
-  expect(blocked).not.toContain('href="/admin/apps/new/route"');
+  for (const kind of ["bookmark", "sso", "route"] as const) {
+    const open = markup(kind, null);
+    expect(open).toContain(`data-scene="${kind === "route" ? "route-address" : kind}"`);
+    expect(open).toContain('data-tour="app-kind"');
+    expect(open).toContain("下一步");
+    expect(catalogPath("/admin/apps", { name: "new-kind", kind })).toBe(`/admin/apps/new/${kind}`);
+    expect(catalogPath("/services/apps", { name: "new-kind", kind })).toBe(
+      `/services/apps/new/${kind}`,
+    );
+  }
+  const reason = "伺服器尚未設定自架服務網域";
+  expect(markup("route", reason)).toContain(reason);
+  expect(markup("route", reason)).toMatch(/data-tour="app-new-next"[^>]*disabled/);
+  expect(markup("route", null, true)).toMatch(/data-tour="app-new-next"[^>]*disabled/);
+  expect(markup("sso", reason)).not.toContain(reason);
 });
 
 test("the category picker offers the shared list and a new name", () => {
@@ -484,3 +495,61 @@ test("position anchors stay inside the selected section and exclude the target",
   expect(neighbours(items, managed)).toEqual([]);
   expect(groupBySection(items).map((g) => g.title)).toEqual(["研究工具", "成員的應用", "未分類"]);
 });
+
+test.skipIf(!chrome)(
+  "new app chooser keeps the same diagram through swipes and keyboard selection",
+  async () => {
+    const sizes = ["375,812", "820,1024", "1180,820", "1440,900"];
+    const results = await runFixture(
+      `
+import { createRoot } from "react-dom/client";
+import { useState } from "react";
+import { LazyMotion, domMax } from "motion/react";
+import { NewItemChooser } from ${source("features/catalog/new-item.tsx")};
+let next = null;
+function Host() {
+  const [kind, setKind] = useState("route");
+  return <LazyMotion features={domMax}><NewItemChooser kind={kind} setKind={setKind} routeBlocked="尚未設定網域" onNext={() => { next = kind; }} /></LazyMotion>
+}
+createRoot(document.getElementById("root")).render(<Host />);
+const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
+const get = selector => document.querySelector(selector);
+const check = (result, message) => { if (!result) throw new Error(message); };
+(async () => {
+  await delay(200);
+  const diagram = get("[data-scene]");
+  const nextButton = get('[data-tour="app-new-next"]');
+  const swipe = async (dx, dy = 0) => {
+    const send = (name,x,y) => diagram.dispatchEvent(new PointerEvent(name, {
+      pointerType:"touch",pointerId:4,isPrimary:true,bubbles:true,clientX:x,clientY:y,
+    }));
+    send("pointerdown",100,100);
+    send("pointerup",100+dx,100+dy);
+    await delay(45);
+  };
+  check(nextButton.disabled, "blocked service enabled");
+  await swipe(65,120);
+  check(diagram.dataset.scene === "route-address", "vertical scroll changed selection");
+  await swipe(80);
+  check(diagram.dataset.scene === "sso", "right swipe did not choose SSO");
+  await swipe(80);
+  check(diagram.dataset.scene === "bookmark", "interrupted transition dropped");
+  await swipe(-80);
+  check(diagram.dataset.scene === "sso", "left swipe did not choose SSO");
+  const checked = get('[role="radio"][aria-checked="true"]');
+  checked.focus();
+  checked.dispatchEvent(new KeyboardEvent("keydown", { key:"ArrowLeft", bubbles:true }));
+  await delay(60);
+  check(diagram === get("[data-scene]") && diagram.dataset.scene === "bookmark","keyboard choice failed");
+  check(document.activeElement?.getAttribute("aria-checked") === "true","focus lost");
+  nextButton.click();
+  check(next === "bookmark","wrong next action");
+  document.body.dataset.result = "PASS";
+})().catch(error => document.body.dataset.result = error.message);
+`,
+      sizes,
+    );
+    expect(results).toEqual(sizes.map(() => "PASS"));
+  },
+  60000,
+);

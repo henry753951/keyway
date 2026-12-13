@@ -55,6 +55,7 @@ import {
   viewUnderRoute,
   type CatalogBase,
   type CatalogView,
+  type NewKind,
 } from "./views";
 
 const titles: Record<CatalogBase, string> = {
@@ -130,6 +131,7 @@ export function CatalogPage({
     steps: string[];
     current: number;
   } | null>(null);
+  const [chosen, setChosen] = useState<NewKind>("route");
   const [helpOpen, setHelpOpen] = useState(false);
   const title = titles[base];
   const hrefOf = (next: CatalogView) => catalogPath(base, next);
@@ -481,9 +483,11 @@ export function CatalogPage({
     if (!kind)
       form = (
         <NewItemChooser
-          hrefOf={(next) => hrefOf({ name: "new-kind", kind: next })}
-          pick={(next) => go({ name: "new-kind", kind: next })}
-          routeBlocked={blocked}
+          kind={chosen}
+          setKind={setChosen}
+          onNext={() => go({ name: "new-kind", kind: chosen })}
+          routePending={!routes && routesResource.status === "loading"}
+          routeBlocked={routesResource.status === "error" ? routesResource.message : blocked}
         />
       );
     else if (kind === "route")
@@ -571,7 +575,9 @@ export function CatalogPage({
         current={stepsOf?.current}
         stepKey={kind ?? "choose"}
       >
-        {form}
+        <ViewTransition viewKey={kind ?? "choose"} depth={kind ? 1 : 0}>
+          {form}
+        </ViewTransition>
       </FlowDialog>
       <AppKindsHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </>
