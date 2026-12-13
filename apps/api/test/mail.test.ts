@@ -112,3 +112,21 @@ test("SMTP sends from the configured sender and keeps only the reply code", asyn
   );
   assert.equal(await kind(new Error("connect ECONNREFUSED pass")), "unknown");
 });
+
+test("SMTP and Resend preserve both email alternatives", async () => {
+  const rich = { ...message, html: "<p>Body</p>" };
+  const smtp = smtpMailer("smtp://smtp.example.com", from, {
+    async sendMail(mail) {
+      assert.equal(mail.html, rich.html);
+      assert.equal(mail.text, rich.text);
+    },
+  });
+  await smtp.send(rich);
+  const resend = createMailer({ RESEND_API_KEY: key, MAIL_FROM: from }, async (_, init) => {
+    const mail = JSON.parse(String(init!.body));
+    assert.equal(mail.html, rich.html);
+    assert.equal(mail.text, rich.text);
+    return new Response("{}");
+  })!;
+  await resend.send(rich);
+});

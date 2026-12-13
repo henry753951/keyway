@@ -15,6 +15,7 @@ export type Message = {
   to: string;
   subject: string;
   text: string;
+  html?: string;
   /** Resend keeps one message per key for 24 hours, so a retried request is not sent twice (SMTP ignores it). */
   idempotencyKey?: string;
 };
@@ -37,7 +38,7 @@ export function createMailer(config: MailConfig, send: typeof fetch = fetch): Ma
 
 function resendMailer(key: string, from: string, send: typeof fetch): Mailer {
   return {
-    async send({ to, subject, text, idempotencyKey }) {
+    async send({ to, subject, text, html, idempotencyKey }) {
       let response: Response;
       try {
         response = await send(RESEND_URL, {
@@ -47,7 +48,7 @@ function resendMailer(key: string, from: string, send: typeof fetch): Mailer {
             "Content-Type": "application/json",
             ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
           },
-          body: JSON.stringify({ from, to: [to], subject, text }),
+          body: JSON.stringify({ from, to: [to], subject, text, html }),
           signal: AbortSignal.timeout(10_000),
           redirect: "error",
         });
@@ -70,7 +71,13 @@ function resendMailer(key: string, from: string, send: typeof fetch): Mailer {
 
 /** Minimal transport shape, so tests can stand in for nodemailer. */
 export type SmtpTransport = {
-  sendMail(message: { from: string; to: string; subject: string; text: string }): Promise<unknown>;
+  sendMail(message: {
+    from: string;
+    to: string;
+    subject: string;
+    text: string;
+    html?: string;
+  }): Promise<unknown>;
 };
 
 export function smtpMailer(
@@ -84,9 +91,9 @@ export function smtpMailer(
   }),
 ): Mailer {
   return {
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, html }) {
       try {
-        await transport.sendMail({ from, to, subject, text });
+        await transport.sendMail({ from, to, subject, text, ...(html ? { html } : {}) });
       } catch (error) {
         // Only the SMTP reply code is kept: messages can echo credentials or addresses.
         const code = (error as { responseCode?: unknown }).responseCode;

@@ -5,7 +5,7 @@ import type { Config } from "../../lib/config.ts";
 import type { Db } from "../../lib/db.ts";
 import { createMailer, MailFailure, type Mailer } from "../../lib/mail.ts";
 import { every, type JobCoordination } from "../../lib/schedule.ts";
-import { excerpt } from "./markdown.ts";
+import { announcementContent } from "./email-content.ts";
 import type { Audience } from "./service.ts";
 
 const eligible = { kind: "PERSON", status: { not: "DISABLED" } } as const;
@@ -99,24 +99,18 @@ async function sendOne(
     select: {
       addressHash: true,
       attempts: true,
-      user: { select: { email: true, emailVerifiedAt: true, status: true } },
+      user: { select: { email: true } },
       announcement: { select: { title: true, body: true } },
     },
   });
   let state: AnnouncementEmailState = "SKIPPED";
   let nextAt = now;
   if (row && row.addressHash === addressHash(row.user.email)) {
-    const verified = row.user.status === "ACTIVE" && row.user.emailVerifiedAt !== null;
     const link = new URL(`/announcements/a/${announcementId}`, origin).href;
-    // Pending and unverified addresses must never receive audience-restricted content or sign-in tokens.
-    const text = verified
-      ? `${row.announcement.title}\n\n${excerpt(row.announcement.body, 500)}\n\n查看公告\n${link}`
-      : `有一則新公告。請先完成帳號啟用，再登入查看。\n\n${link}`;
     try {
       await mailer.send({
         to: row.user.email,
-        subject: "Keyway · 新公告",
-        text,
+        ...announcementContent(row.announcement.title, row.announcement.body, link),
         idempotencyKey: `announcement-${announcementId}-${userId}`,
       });
       state = "SENT";

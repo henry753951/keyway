@@ -15,7 +15,7 @@ import { m, useReducedMotion } from "motion/react";
 import { createElement, useState, type FormEvent } from "react";
 import type { Crumb } from "@/components/breadcrumbs";
 import { InsetSelect } from "@/components/choice-rows";
-import { FieldRow, InsetGroup, Row, ToggleRow, insetControl } from "@/components/inset-group";
+import { FieldRow, Section, ValueRow, ToggleRow, insetControl } from "@/ui/list";
 import { PageHeader } from "@/components/page-layout";
 import { tourAnchors } from "@/features/tours/catalog";
 import { SaveBar } from "@/components/settings-page";
@@ -95,8 +95,8 @@ export function ComposeView({
   const mailReady = poster.emailConfigured === true;
   const mailCount = reach.data?.emailRecipients;
   const mailSummary = mailCount === undefined ? "人數待確認" : `預計 ${mailCount} 封`;
-  const emailHelp =
-    "另寄給公告對象，包含待啟用成員，不受推播設定影響。待啟用或尚未驗證信箱者只收到提醒與連結。";
+  const emailScope = "寄送公告全文給所有指定對象，包含待啟用成員。";
+  const emailHelp = emailScope + "即使尚未驗證信箱或已關閉推播，也會寄送。";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -137,7 +137,7 @@ export function ComposeView({
         title={title}
         info={
           step === "review"
-            ? "對象會在通知與公告看到它；推播依每個人的設定。"
+            ? "站內通知只發給已啟用的成員，推播依個人設定。"
             : editing
               ? "修改不會再通知一次。"
               : poster.hourlyLimit === null
@@ -172,10 +172,12 @@ export function ComposeView({
               )}
               <AnnouncementBody body={preview.body} className="mt-4" />
             </article>
-            <InsetGroup caption="發送">
-              <Row
+            <Section caption="對象">
+              <ValueRow
                 icon={UsersRound}
-                label={audienceText({
+                label="給"
+                detailLines={2}
+                detail={audienceText({
                   all: draft.audience.all,
                   roles: options.roles.filter((role) => draft.audience.roleIds.includes(role.id)),
                   people: options.people.filter((person) =>
@@ -183,34 +185,34 @@ export function ComposeView({
                   ),
                 })}
               />
-              <Row
+            </Section>
+            <Section caption="發送" footer={draft.forceEmail ? emailScope : undefined}>
+              <ValueRow
                 icon={Inbox}
                 label="站內通知"
                 value={people !== undefined ? `${people} 人` : "人數待確認"}
                 info="只通知已啟用的成員，不包含發佈者。"
               />
-              <Row icon={Send} label="推播" value={draft.push ? "依個人設定" : "不傳送"} />
-              <Row
+              <ValueRow icon={Send} label="推播" value={draft.push ? "依個人設定" : "不傳送"} />
+              <ValueRow
                 icon={Mail}
                 label="強制 Email 通知"
                 value={draft.forceEmail ? mailSummary : "不寄送"}
                 info={emailHelp}
-                detail={draft.forceEmail ? "包含待啟用成員，不受推播設定影響" : undefined}
-                detailLines={2}
               />
               {preview.expiresAt && (
-                <Row
+                <ValueRow
                   icon={Timer}
                   label="下架時間"
                   value={new Date(preview.expiresAt).toLocaleString("zh-TW")}
                 />
               )}
-              {draft.pinned && poster.canPin && <Row icon={Pin} label="置頂" value="是" />}
-            </InsetGroup>
+              {draft.pinned && poster.canPin && <ValueRow icon={Pin} label="置頂" value="是" />}
+            </Section>
           </>
         ) : (
           <>
-            <InsetGroup
+            <Section
               caption="內容"
               info="內文支援 **粗體**、*斜體*、`代碼`、以「- 」開頭的清單，以及 [文字](https://…) 連結；網址也會自動變成連結。"
             >
@@ -252,7 +254,7 @@ export function ComposeView({
                   required
                 />
               </FieldRow>
-            </InsetGroup>
+            </Section>
 
             {!editing && (
               <AudiencePicker
@@ -263,10 +265,10 @@ export function ComposeView({
             )}
 
             {!editing && (
-              <InsetGroup
+              <Section
                 caption="發送"
                 info="關掉公告推播的人不會收到推播。"
-                footnote="發佈後無法更改發送方式。"
+                footer={mailReady && draft.forceEmail ? emailScope : "發佈後無法更改發送方式。"}
               >
                 <ToggleRow
                   icon={Send}
@@ -287,14 +289,18 @@ export function ComposeView({
                   disabledReason="請先設定寄信服務與寄件地址。"
                   info={mailReady ? emailHelp : undefined}
                   detail={
-                    !mailReady ? "尚未設定寄信服務" : draft.forceEmail ? mailSummary : undefined
+                    !mailReady
+                      ? "尚未設定寄信服務"
+                      : draft.forceEmail
+                        ? mailSummary
+                        : "寄送公告全文"
                   }
                   onChange={(forceEmail) => set({ forceEmail })}
                 />
-              </InsetGroup>
+              </Section>
             )}
 
-            <InsetGroup
+            <Section
               caption="選項"
               info="維護時間顯示在公告最上面；自動下架後從列表移除，連結仍可開啟。"
             >
@@ -373,7 +379,7 @@ export function ComposeView({
                   onChange={(pinned) => set({ pinned })}
                 />
               )}
-            </InsetGroup>
+            </Section>
           </>
         )}
       </m.div>
