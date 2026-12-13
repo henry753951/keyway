@@ -191,7 +191,13 @@ export function AnnouncementsPage({ me, navigate }: { me: Me; navigate: (path: s
               onPost={async (input) => {
                 const created = await createAnnouncement(input);
                 tourSucceeded("announce.post");
-                toast.success(created.recipients ? `已發佈給 ${created.recipients} 人` : "已發佈");
+                toast.success(
+                  input.forceEmail
+                    ? "已發佈，可在公告中查看寄件進度"
+                    : created.recipients
+                      ? `已發佈給 ${created.recipients} 人`
+                      : "已發佈",
+                );
                 await refresh();
                 replace({ name: "item", id: created.id });
               }}

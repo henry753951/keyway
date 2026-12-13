@@ -182,9 +182,13 @@ export function ComposeView({
                     draft.audience.userIds.includes(person.id),
                   ),
                 })}
-                value={people !== undefined ? `${people} 人` : undefined}
               />
-              <Row icon={Inbox} label="站內通知" value="已啟用成員" />
+              <Row
+                icon={Inbox}
+                label="站內通知"
+                value={people !== undefined ? `${people} 人` : "人數待確認"}
+                info="只通知已啟用的成員，不包含發佈者。"
+              />
               <Row icon={Send} label="推播" value={draft.push ? "依個人設定" : "不傳送"} />
               <Row
                 icon={Mail}

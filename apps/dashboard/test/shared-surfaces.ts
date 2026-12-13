@@ -90,13 +90,17 @@ try {
  const mail=()=>[...document.querySelectorAll('label')].find(label=>label.textContent==="強制 Email 通知").control;
  const help=document.querySelector('[aria-label="關於強制 Email 通知"]');
  if(!mail().disabled || !help)throw Error("Missing disabled email control");
+ // Let focus restoration and the previous pane's layout effects settle first.
+ await wait(100);
+ const tooltip=()=>document.querySelector('[role=tooltip]')?.textContent.includes("寄信服務");
  help.focus();
- await wait(110);
+ for(let n=0;n<50&&!tooltip();n++)await wait(20);
  if(!document.querySelector('[role=tooltip]')?.textContent.includes("寄信服務"))throw Error("Missing email configuration help");
  help.blur();
- await wait(180);
+ for(let n=0;n<50&&tooltip();n++)await wait(20);
+ if(tooltip())throw Error("Email help stayed open after blur");
  help.click();
- await wait(100);
+ for(let n=0;n<50&&!tooltip();n++)await wait(20);
  if(!document.querySelector('[role=tooltip]'))throw Error("Email help did not respond to touch");
  compose(true);
  await wait(160);

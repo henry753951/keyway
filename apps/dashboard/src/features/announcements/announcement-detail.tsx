@@ -209,7 +209,7 @@ export function AnnouncementDetail({
         </InsetGroup>
         {(item.mine || item.can.delete) && (
           <InsetGroup caption="發送" footnote="發佈後無法更改對象或發送方式。">
-            <Row icon={UsersRound} label="收到的人" value={`${item.delivery.recipients} 人`} />
+            <Row icon={UsersRound} label="站內通知" value={`${item.delivery.recipients} 人`} />
             {item.delivery.forceEmail && (
               <Row
                 icon={Mail}
