@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { Globe, Network, Plus, ShieldCheck, Timer, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -324,29 +325,31 @@ function Protection({ data, reload }: { data: SignInProtection; reload: () => vo
         </InsetGroup>
       </EditSheet>
 
-      {removing && (
-        <DeletionReview
-          open
-          onOpenChange={(next) => {
-            if (next) return;
-            setRemoving(null);
-            const settle = answer.current;
-            answer.current = null;
-            settle?.(removedNow.current);
-          }}
-          title={`移除 ${removing.cidr}？`}
-          verb="移除"
-          removedHeading="一起取消"
-          removed={[
-            `信任網段 ${removing.cidr}（${removing.label}）`,
-            "這些位址免人機驗證與較寬的次數限制",
-          ]}
-          kept={["目前的登入與裝置"]}
-          hold={false}
-          confirmLabel="移除網段"
-          onDelete={remove}
-        />
-      )}
+      <OverlaySession value={removing}>
+        {(removing, control) => (
+          <DeletionReview
+            {...control}
+            onOpenChange={(next) => {
+              if (next) return;
+              setRemoving(null);
+              const settle = answer.current;
+              answer.current = null;
+              settle?.(removedNow.current);
+            }}
+            title={`移除 ${removing.cidr}？`}
+            verb="移除"
+            removedHeading="一起取消"
+            removed={[
+              `信任網段 ${removing.cidr}（${removing.label}）`,
+              "這些位址免人機驗證與較寬的次數限制",
+            ]}
+            kept={["目前的登入與裝置"]}
+            hold={false}
+            confirmLabel="移除網段"
+            onDelete={remove}
+          />
+        )}
+      </OverlaySession>
     </>
   );
 }

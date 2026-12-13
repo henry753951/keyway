@@ -1,3 +1,4 @@
+import { ViewTransition } from "@/components/view-transition";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, History } from "lucide-react";
 import type { Me } from "@/api/contract";
@@ -114,22 +115,29 @@ export function StatusPage({
   }
   const open = (id: string) => go({ id, range: "24h", tab: "overview" });
   const onBack = () => back("services");
-  if (incidents) return <Incidents key={me.id} viewer={me.id} onBack={onBack} open={open} />;
+  if (incidents)
+    return (
+      <ViewTransition viewKey="incidents" depth={1}>
+        <Incidents key={me.id} viewer={me.id} onBack={onBack} open={open} />
+      </ViewTransition>
+    );
   if (detail)
     return (
-      <ServiceView
-        key={me.id + ":" + detail.id}
-        id={detail.id}
-        viewer={me.id}
-        onBack={onBack}
-        tab={detail.tab}
-        range={detail.range}
-        onRange={(range) => replace({ ...detail, range })}
-        onTab={(tab) => replace({ ...detail, tab })}
-      />
+      <ViewTransition viewKey={`service/${detail.id}`} depth={2}>
+        <ServiceView
+          key={me.id + ":" + detail.id}
+          id={detail.id}
+          viewer={me.id}
+          onBack={onBack}
+          tab={detail.tab}
+          range={detail.range}
+          onRange={(range) => replace({ ...detail, range })}
+          onTab={(tab) => replace({ ...detail, tab })}
+        />
+      </ViewTransition>
     );
   return (
-    <>
+    <ViewTransition viewKey="services" depth={0}>
       {header}
       <SummaryLine services={data.services} />
       {attention}
@@ -156,7 +164,7 @@ export function StatusPage({
           onNavigate={() => go("incidents")}
         />
       </Section>
-    </>
+    </ViewTransition>
   );
 }
 

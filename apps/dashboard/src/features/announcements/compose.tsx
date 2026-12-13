@@ -131,7 +131,7 @@ export function ComposeView({
       >
         {step === "review" ? (
           <>
-            <article className="-mx-4 mb-7 bg-card px-4 py-5 sm:mx-0 sm:rounded-2xl sm:px-6">
+            <article className="mb-7 group-surface bg-card px-4 py-5 sm:px-6">
               <p className="inline-flex items-center gap-1.5 text-[13px] font-medium text-link">
                 {createElement(categoryIcon(preview.category), {
                   className: "size-3.5",

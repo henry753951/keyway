@@ -1,3 +1,4 @@
+import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { BellRing, Monitor, MoreHorizontal, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -161,15 +162,19 @@ export function PushDevices({
         {enableRow}
         {settings.devices.length === 0 && !enableRow && <Row label="沒有裝置" disabled />}
       </InsetGroup>
-      <RenameSheet
-        key={renaming?.id ?? "closed"}
-        device={renaming}
-        onClose={() => setRenaming(null)}
-        onSaved={() => {
-          setRenaming(null);
-          onChanged();
-        }}
-      />
+      <OverlaySession value={renaming}>
+        {(renaming, control) => (
+          <RenameSheet
+            control={control}
+            device={renaming}
+            onClose={() => setRenaming(null)}
+            onSaved={() => {
+              setRenaming(null);
+              onChanged();
+            }}
+          />
+        )}
+      </OverlaySession>
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
@@ -189,20 +194,21 @@ export function PushDevices({
 }
 
 function RenameSheet({
+  control,
   device,
   onClose,
   onSaved,
 }: {
-  device: PushDevice | null;
+  control: OverlayControl;
+  device: PushDevice;
   onClose: () => void;
   onSaved: () => void;
 }) {
   // Keyed by the device, so each opening starts from its current name.
-  const [label, setLabel] = useState(device?.label ?? "");
+  const [label, setLabel] = useState(device.label ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function save() {
-    if (!device) return;
     setBusy(true);
     setError("");
     try {
@@ -216,7 +222,7 @@ function RenameSheet({
   }
   return (
     <EditSheet
-      open={device !== null}
+      {...control}
       onOpenChange={(open) => !open && onClose()}
       title="裝置名稱"
       submitLabel="儲存"

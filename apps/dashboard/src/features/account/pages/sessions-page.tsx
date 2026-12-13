@@ -1,3 +1,4 @@
+import { ViewTransition } from "@/components/view-transition";
 import { LogOut, Monitor, MonitorSmartphone, Smartphone, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { getSessions, revokeAllSessions, revokeSession } from "@/api/client";
@@ -266,14 +267,16 @@ export function SessionsPage({ onLogout }: { onLogout: () => void }) {
   return (
     <>
       {view.name === "all" && <PageHeader breadcrumbs={crumbs} title="全部登入裝置" />}
-      <PageState
-        status={sessions.status}
-        message={sessions.status === "error" ? sessions.message : undefined}
-        onRetry={reload}
-        skeleton={<ListSkeleton rows={3} />}
-      >
-        {body}
-      </PageState>
+      <ViewTransition viewKey={viewPath(view)} depth={view.name === "all" ? 1 : 0}>
+        <PageState
+          status={sessions.status}
+          message={sessions.status === "error" ? sessions.message : undefined}
+          onRetry={reload}
+          skeleton={<ListSkeleton rows={3} />}
+        >
+          {body}
+        </PageState>
+      </ViewTransition>
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

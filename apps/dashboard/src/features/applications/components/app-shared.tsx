@@ -228,8 +228,5 @@ export function CategoryRows({
   );
 }
 
-/** The frameless shared list (components/rows). */
-export { rowsClass as listClass } from "@/components/rows";
-
 /** Fields of one app that a settings page may change. */
 export type AppChanges = components["schemas"]["UpdateApplication"];

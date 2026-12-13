@@ -13,7 +13,7 @@ import { PageState } from "@/components/loading";
 import { ListSkeleton } from "@/components/skeletons";
 import { EmptyState, NavButton, PageHeader, RefreshButton } from "@/components/page-layout";
 import { Chip } from "@/components/resource-list";
-import { ResourceRow, rowsClass } from "@/components/rows";
+import { Row, sectionSurface } from "@/ui/list";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { ViewTransition } from "@/components/view-transition";
@@ -245,7 +245,7 @@ function UserList({ go }: { go: (view: View) => void }) {
             complete={!list.hasMore}
             handle={memory.handle}
             initialSizes={memory.initialSizes}
-            className={rowsClass}
+            className={sectionSurface}
             itemClassName="min-w-0"
             renderItem={(user) => <UserRow user={user} go={go} />}
           />
@@ -270,14 +270,14 @@ function UserList({ go }: { go: (view: View) => void }) {
 function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void }) {
   const view: View = { name: "user", id: user.id, tab: "overview" };
   return (
-    <ResourceRow
+    <Row
       as="div"
       href={viewPath(view)}
       onNavigate={() => go(view)}
       muted={user.status === "DISABLED"}
       leading={<InitialAvatar name={user.displayName} className="size-10" />}
-      title={user.displayName}
-      trailing={
+      label={user.displayName}
+      badges={
         <>
           {user.status !== "ACTIVE" && (
             <StatusBadge label={statusLabel[user.status]} tone={statusTone[user.status]} />
@@ -291,7 +291,7 @@ function UserRow({ user, go }: { user: UserListItem; go: (view: View) => void })
           )}
         </>
       }
-      meta={`@${user.username} · ${roleText(user.roles.filter((role) => role !== "admin")) || "—"}`}
+      detail={`@${user.username} · ${roleText(user.roles.filter((role) => role !== "admin")) || "—"}`}
     />
   );
 }

@@ -1,3 +1,4 @@
+import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { Network, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -155,13 +156,16 @@ export function NetworksPage({ data, reload }: { data: AppRoutesOverview; reload
         </InsetGroup>
       </EditSheet>
 
-      {removing?.preview && (
-        <NetworkDeletionReview
-          preview={removing.preview}
-          onOpenChange={(next) => !next && setRemoving(null)}
-          onDelete={remove}
-        />
-      )}
+      <OverlaySession value={removing?.preview ?? null}>
+        {(preview, control) => (
+          <NetworkDeletionReview
+            control={control}
+            preview={preview}
+            onOpenChange={(next) => !next && setRemoving(null)}
+            onDelete={remove}
+          />
+        )}
+      </OverlaySession>
     </>
   );
 }
@@ -188,10 +192,12 @@ export function networkDeletionLines({ network, unserved }: NetworkDeletion) {
 }
 
 function NetworkDeletionReview({
+  control,
   preview,
   onOpenChange,
   onDelete,
 }: {
+  control: OverlayControl;
   preview: NetworkDeletion;
   onOpenChange: (open: boolean) => void;
   onDelete: () => Promise<boolean>;
@@ -199,7 +205,7 @@ function NetworkDeletionReview({
   const lines = networkDeletionLines(preview);
   return (
     <DeletionReview
-      open
+      {...control}
       onOpenChange={onOpenChange}
       title={`移除 ${preview.network.cidr}？`}
       removed={lines.removed}

@@ -1,3 +1,4 @@
+import { OverlaySession, type OverlayControl } from "@/ui/overlay-session";
 import { ListSkeleton } from "@/components/skeletons";
 import { RotationSection } from "@/features/access-tokens/rotation";
 import { previousDeadline, rotationNotice } from "@/features/access-tokens/rotation-model";
@@ -103,61 +104,71 @@ export function ServiceTokensPage({ route }: { route: AppRoute }) {
           </InsetGroup>
         </>
       )}
-      {creating && (
-        <NewTokenSheet
-          onClose={() => setCreating(false)}
-          onCreate={async (input) => {
-            try {
-              const created = await guard(() => createServiceToken(route.id, input));
-              setSecret({ token: created.token, name: created.item.name });
-              setCreating(false);
-              void query.refetch();
-              return null;
-            } catch (error) {
-              return failure(error, "暫時無法建立權杖。");
-            }
-          }}
-        />
-      )}
-      {open && (
-        <TokenSheet
-          token={open}
-          onClose={() => setOpen(null)}
-          onRotate={async (overlapHours) => {
-            const rotated = await guard(() => rotateServiceToken(route.id, open.id, overlapHours));
-            setSecret({
-              token: rotated.token,
-              name: rotated.item.name,
-              notice: rotationNotice(rotated.item),
-            });
-            setOpen(null);
-            void query.refetch();
-          }}
-          onRevokePrevious={() => revokePreviousServiceToken(route.id, open.id)}
-          reload={() => {
-            setOpen(null);
-            void query.refetch();
-          }}
-          onRevoke={async () => {
-            try {
-              await revokeServiceToken(route.id, open.id);
-              toast.success(`已撤銷「${open.name}」`);
+      <OverlaySession value={creating ? true : null}>
+        {(_, control) => (
+          <NewTokenSheet
+            control={control}
+            onClose={() => setCreating(false)}
+            onCreate={async (input) => {
+              try {
+                const created = await guard(() => createServiceToken(route.id, input));
+                setSecret({ token: created.token, name: created.item.name });
+                setCreating(false);
+                void query.refetch();
+                return null;
+              } catch (error) {
+                return failure(error, "暫時無法建立權杖。");
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
+      <OverlaySession value={open}>
+        {(open, control) => (
+          <TokenSheet
+            control={control}
+            token={open}
+            onClose={() => setOpen(null)}
+            onRotate={async (overlapHours) => {
+              const rotated = await guard(() =>
+                rotateServiceToken(route.id, open.id, overlapHours),
+              );
+              setSecret({
+                token: rotated.token,
+                name: rotated.item.name,
+                notice: rotationNotice(rotated.item),
+              });
               setOpen(null);
               void query.refetch();
-            } catch (error) {
-              toast.error(errorMessage(error, "暫時無法撤銷。"));
-            }
-          }}
-        />
-      )}
+            }}
+            onRevokePrevious={() => revokePreviousServiceToken(route.id, open.id)}
+            reload={() => {
+              setOpen(null);
+              void query.refetch();
+            }}
+            onRevoke={async () => {
+              try {
+                await revokeServiceToken(route.id, open.id);
+                toast.success(`已撤銷「${open.name}」`);
+                setOpen(null);
+                void query.refetch();
+              } catch (error) {
+                toast.error(errorMessage(error, "暫時無法撤銷。"));
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
     </>
   );
 }
 
 function NewTokenSheet({
+  control,
   onClose,
   onCreate,
 }: {
+  control: OverlayControl;
   onClose: () => void;
   onCreate: (input: {
     name: string;
@@ -174,7 +185,7 @@ function NewTokenSheet({
   const [error, setError] = useState("");
   return (
     <EditSheet
-      open
+      {...control}
       onOpenChange={(value) => !value && onClose()}
       title="新增服務權杖"
       submitLabel="建立"
@@ -232,6 +243,7 @@ function NewTokenSheet({
 }
 
 function TokenSheet({
+  control,
   token,
   onClose,
   onRotate,
@@ -239,6 +251,7 @@ function TokenSheet({
   reload,
   onRevoke,
 }: {
+  control: OverlayControl;
   token: AccessToken;
   onClose: () => void;
   onRotate: (overlapHours: number) => Promise<void>;
@@ -255,7 +268,7 @@ function TokenSheet({
   };
   return (
     <>
-      <EditSheet open onOpenChange={(value) => !value && onClose()} title={token.name}>
+      <EditSheet {...control} onOpenChange={(value) => !value && onClose()} title={token.name}>
         <InsetGroup inset label="權杖">
           <Row label="開頭" value={<span className="font-mono">{token.prefix}…</span>} />
           <Row label="用途" value={token.scopes.map((scope) => scopeLabel[scope]).join("、")} />

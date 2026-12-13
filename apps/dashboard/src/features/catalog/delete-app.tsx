@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -43,37 +44,44 @@ export function DeleteApp({ app, onDeleted }: { app: AdminApp; onDeleted: () => 
     }
   }
 
-  const lines = preview ? appDeletionLines(preview) : null;
   return (
     <InsetGroup label="刪除">
       <Row icon={Trash2} label="刪除應用" destructive busy={loading} onClick={() => void open()} />
-      {preview && lines && (
-        <DeletionReview
-          open
-          onOpenChange={(next) => !next && setPreview(null)}
-          title={`刪除「${preview.app.name}」？`}
-          removed={lines.removed}
-          kept={lines.kept}
-          hold={lines.hold}
-          summary={preview.warnings.length ? "第一方應用，刪除會影響下列服務。" : undefined}
-          confirmLabel="刪除應用"
-          onDelete={remove}
-        >
-          {preview.warnings.length > 0 && (
-            <section aria-label="額外影響" className="grid gap-2 rounded-2xl bg-warning-soft p-4">
-              <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-warning">
-                <TriangleAlert className="size-4" aria-hidden />
-                受影響的服務
-              </h3>
-              <ul className="grid gap-1.5 text-[14px] leading-relaxed text-foreground">
-                {preview.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </DeletionReview>
-      )}
+      <OverlaySession value={preview}>
+        {(preview, control) => {
+          const lines = appDeletionLines(preview);
+          return (
+            <DeletionReview
+              {...control}
+              onOpenChange={(next) => !next && setPreview(null)}
+              title={`刪除「${preview.app.name}」？`}
+              removed={lines.removed}
+              kept={lines.kept}
+              hold={lines.hold}
+              summary={preview.warnings.length ? "第一方應用，刪除會影響下列服務。" : undefined}
+              confirmLabel="刪除應用"
+              onDelete={remove}
+            >
+              {preview.warnings.length > 0 && (
+                <section
+                  aria-label="額外影響"
+                  className="grid gap-2 rounded-2xl bg-warning-soft p-4"
+                >
+                  <h3 className="flex items-center gap-1.5 text-[13px] font-medium text-warning">
+                    <TriangleAlert className="size-4" aria-hidden />
+                    受影響的服務
+                  </h3>
+                  <ul className="grid gap-1.5 text-[14px] leading-relaxed text-foreground">
+                    {preview.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </DeletionReview>
+          );
+        }}
+      </OverlaySession>
     </InsetGroup>
   );
 }

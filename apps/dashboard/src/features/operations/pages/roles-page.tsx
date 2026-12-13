@@ -1,3 +1,4 @@
+import { ViewTransition } from "@/components/view-transition";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-layout";
 import { useNestedPages } from "@/lib/nested-pages";
@@ -19,16 +20,18 @@ export default function RolesPage() {
           ...(view ? [{ label: title, href: path(view) }] : []),
         ]}
       />
-      {view ? (
-        <RoleView key={view} id={view} onTitle={setName} onDeleted={() => replace("")} />
-      ) : (
-        <RolesList
-          open={(id) => {
-            setName("");
-            go(id);
-          }}
-        />
-      )}
+      <ViewTransition viewKey={path(view)} depth={view ? 1 : 0}>
+        {view ? (
+          <RoleView key={view} id={view} onTitle={setName} onDeleted={() => replace("")} />
+        ) : (
+          <RolesList
+            open={(id) => {
+              setName("");
+              go(id);
+            }}
+          />
+        )}
+      </ViewTransition>
     </>
   );
 }

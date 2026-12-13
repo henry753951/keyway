@@ -1,3 +1,4 @@
+import { ViewTransition } from "@/components/view-transition";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -49,7 +50,11 @@ const viewPath = (history: boolean) => (history ? historyPath : "/account/notifi
 
 export function NotificationSettingsPage() {
   const { view, go } = useNestedPages(parseView, viewPath);
-  return view ? <NotificationLogPage scope="mine" /> : <Settings openHistory={() => go(true)} />;
+  return (
+    <ViewTransition viewKey={viewPath(view)} depth={view ? 1 : 0}>
+      {view ? <NotificationLogPage scope="mine" /> : <Settings openHistory={() => go(true)} />}
+    </ViewTransition>
+  );
 }
 
 function Settings({ openHistory }: { openHistory: () => void }) {

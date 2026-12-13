@@ -1,3 +1,4 @@
+import { OverlaySession } from "@/ui/overlay-session";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Shield, Trash2, UserRound, UsersRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -231,27 +232,29 @@ export function RoleView({
           reload();
         }}
       />
-      {review && (
-        <DeletionReview
-          open
-          onOpenChange={(next) => !next && setReview(null)}
-          title={`刪除「${review.name}」？`}
-          {...roleDeletionLines(review)}
-          confirmLabel="刪除角色"
-          onDelete={async () => {
-            try {
-              await reauth(() => deleteRole(id), "strong");
-              toast.success(`已刪除「${review.name}」`);
-              onDeleted();
-              return true;
-            } catch (failure) {
-              if (!(failure instanceof ReauthCancelled))
-                toast.error(roleErrorMessage(failure, "暫時無法刪除角色。"));
-              return false;
-            }
-          }}
-        />
-      )}
+      <OverlaySession value={review}>
+        {(review, control) => (
+          <DeletionReview
+            {...control}
+            onOpenChange={(next) => !next && setReview(null)}
+            title={`刪除「${review.name}」？`}
+            {...roleDeletionLines(review)}
+            confirmLabel="刪除角色"
+            onDelete={async () => {
+              try {
+                await reauth(() => deleteRole(id), "strong");
+                toast.success(`已刪除「${review.name}」`);
+                onDeleted();
+                return true;
+              } catch (failure) {
+                if (!(failure instanceof ReauthCancelled))
+                  toast.error(roleErrorMessage(failure, "暫時無法刪除角色。"));
+                return false;
+              }
+            }}
+          />
+        )}
+      </OverlaySession>
     </div>
   );
 }

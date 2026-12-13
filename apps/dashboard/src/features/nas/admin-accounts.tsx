@@ -2,7 +2,7 @@ import { HardDrive } from "lucide-react";
 import { InitialAvatar } from "@/components/initial-avatar";
 import { ListToolbar } from "@/components/list-toolbar";
 import { EmptyState, RefreshButton } from "@/components/page-layout";
-import { ResourceRow, Rows } from "@/components/rows";
+import { Row, Section } from "@/ui/list";
 import { StatusText } from "@/components/status-text";
 import { Button } from "@/components/ui/button";
 import { useListQuery } from "@/hooks/use-list-query";
@@ -105,20 +105,20 @@ export function NasAccountList({
           }
         />
       ) : (
-        <Rows label="NAS 帳號">
+        <Section label="NAS 帳號">
           {rows.map((item, index) => {
             const href = nasViewPath({ name: "account", id: item.userId });
             return (
-              <ResourceRow
+              <Row
                 key={item.userId}
                 index={index}
                 href={href}
                 onNavigate={() => onOpen(item.userId)}
                 muted={item.status === "DISABLED"}
                 leading={<InitialAvatar name={item.displayName} className="size-10" />}
-                title={item.displayName}
-                trailing={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
-                meta={
+                label={item.displayName}
+                badges={<StatusText label={nasStatus[item.status]} tone={nasTone[item.status]} />}
+                detail={
                   <>
                     <span className="font-mono text-[12.5px]">{item.username}</span>
                     {" · "}
@@ -128,7 +128,7 @@ export function NasAccountList({
               />
             );
           })}
-        </Rows>
+        </Section>
       )}
     </section>
   );

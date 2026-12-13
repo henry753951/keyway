@@ -1,3 +1,4 @@
+import { OverlayContent } from "./overlay-session.js";
 import type { ReactNode } from "react";
 import { DelayedSpinner, useDelayedPending } from "./loading.js";
 import {
@@ -46,26 +47,28 @@ export function ConfirmDialog({
   return (
     <AlertDialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
-        </AlertDialogHeader>
-        {children}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={slow}>{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction
-            variant={destructive ? "destructive" : "default"}
-            aria-disabled={pending || undefined}
-            aria-busy={pending || undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              if (!pending) onConfirm();
-            }}
-          >
-            <DelayedSpinner pending={pending} />
-            {confirmLabel}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <OverlayContent open={open}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
+          </AlertDialogHeader>
+          {children}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={slow}>{cancelLabel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant={destructive ? "destructive" : "default"}
+              aria-disabled={pending || undefined}
+              aria-busy={pending || undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                if (!pending) onConfirm();
+              }}
+            >
+              <DelayedSpinner pending={pending} />
+              {confirmLabel}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </OverlayContent>
       </AlertDialogContent>
     </AlertDialog>
   );
