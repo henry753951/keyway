@@ -37,7 +37,7 @@ Repeat with `--apply` only after review. Both modes re-read DSM and compare the 
 
 Enable automatic sync only after verifying the links. Pending invitations keep their existing DSM access. After activation, automatic sync writes only for an email difference or explicit revocation. Disabling a user or removing NAS access expires the account. Re-enabling requires an independent DSM review and unlock. Linking and sync never change passwords, names, descriptions, groups or ACLs. The original tier is descriptive.
 
-Active members can set or generate their own SMB password and use the Passkey vault on both linked and provisioned accounts. A confirmed change replaces the DSM local password. Update saved credentials on computers that mount the share. The previous password cannot be recovered through Keyway. Before the password-only write, Keyway checks the live DSM identity again, including the UID, account name and original description fingerprint for a linked account. A changed origin, username, UID or description stops reconciliation. Inspect the mismatch and restore the verified identity before retrying. Pause automatic sync before recovery and never run two writers together.
+Active members can generate and apply a new SMB password and use the Passkey vault on both linked and provisioned accounts. A confirmed change replaces the DSM local password. Update saved credentials on computers that mount the share. The previous password cannot be recovered through Keyway. Before the password-only write, Keyway checks the live DSM identity again, including the UID, account name and original description fingerprint for a linked account. A changed origin, username, UID or description stops reconciliation. Inspect the mismatch and restore the verified identity before retrying. Pause automatic sync before recovery and never run two writers together.
 
 ## Provisioned accounts and groups
 
@@ -60,10 +60,10 @@ Set `NAS_SYNC_ENABLED=true` to let the API keep DSM in line with Keyway. It defa
 
 ## Passwords
 
-**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets owners of active NAS accounts set or generate their own SMB password.
+**NAS 帳號** in the account settings (`/account/nas`) shows the person's DSM username and lets owners of active NAS accounts generate and apply a new SMB password.
 
 - Setting it requires a recent sign-in or a Passkey assertion, an active binding, the current version and a per-user rate limit.
-- Passwords need 16–127 characters (at most 127 UTF-8 bytes) without control characters, a DSM strength score of 4, about 60 bits of estimated entropy, no parts of the account's name or email, and the NAS's own password policy. The browser can generate a random password. The strength check runs on the server as well.
+- Passwords need 16–127 characters (at most 127 UTF-8 bytes) without control characters, a DSM strength score of 4, about 60 bits of estimated entropy, no parts of the account's name or email, and the NAS's own password policy. The dashboard only offers generation of a random 24-character password after confirmation. The strength check runs on the server as well.
 - With a PRF-capable Passkey, the browser encrypts a copy of the password before sending it, and Keyway stores only the ciphertext; only the owner's Passkeys can open it, so the owner can reveal the password later (rate limited and audited). The stored copy is deleted when the password changes or NAS access ends.
 - Passwords are sent to DSM only in HTTPS POST bodies and are never stored in Keyway, audit details or error responses. If DSM's response is lost, the result is marked uncertain and the owner is asked to verify or set a new password.
 

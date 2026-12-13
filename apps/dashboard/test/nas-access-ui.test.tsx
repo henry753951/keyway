@@ -332,8 +332,9 @@ test("linked and provisioned accounts use one SMB setup, change and Passkey flow
     }
     for (const options of [{ linked }, saved]) {
       const page = renderPersonalNas(form, options);
-      for (const text of ["產生並設定新密碼", "自己輸入密碼", "Passkey"])
-        expect(page).toContain(text);
+      for (const text of ["產生並設定新密碼", "Passkey"]) expect(page).toContain(text);
+      expect(page).not.toContain("自己輸入密碼");
+      expect(page).not.toContain("<input");
     }
   }
 });

@@ -1,25 +1,21 @@
-import { Check, Circle, Eye, EyeOff, PenLine, Sparkles, X } from "lucide-react";
+import { Check, Sparkles } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError } from "@/api/client";
 import { ConfirmDialog } from "@/ui/confirm-dialog";
 import { Notice, PageHeader } from "@/ui/page-layout";
-import { ActionRow, CopyRow, FieldRow, Section, ValueRow, insetControl } from "@/ui/list";
-import { SaveBar } from "@/ui/settings-page";
+import { ActionRow, CopyRow, Section } from "@/ui/list";
 import { DelayedSpinner, useDelayedPending } from "@/ui/loading";
 import { Button } from "@/ui/button";
 import { ReauthCancelled, useReauth } from "@/features/account/reauth/reauth-context";
 import { errorMessage } from "@/lib/errors";
-import { cn } from "@/ui/lib/utils";
 import { useChallengeCache } from "@/features/auth/lib/passkey-challenge";
-import { changeNasPassword, checkNasPassword, getVaultOptions, type NasAccount } from "./client";
+import { changeNasPassword, getVaultOptions, type NasAccount } from "./client";
 import { randomPassword } from "./password";
 import type { Crumb } from "@/components/breadcrumbs";
 import { RisingMark } from "./rising-mark";
 import { sealForChange, storePassword, VaultError, vaultMessages } from "./vault";
 
-type Strength = Awaited<ReturnType<typeof checkNasPassword>>;
-type Check = "ok" | "bad" | "wait" | "idle";
 /**
  * A password DSM has accepted, and whether its encrypted copy was stored. `retry` is set when
  * the Passkey prompt did not complete; pressing the button tries once more from a click.
@@ -47,7 +43,6 @@ export function PasswordView({
 }) {
   const reauth = useReauth();
   const [confirming, setConfirming] = useState(false);
-  const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState(false);
   // A change in progress refuses another at once; the rows grey out only past 300 ms.
   const slow = useDelayedPending(busy);
@@ -116,7 +111,7 @@ export function PasswordView({
     void keep(storing, saved);
   }
 
-  async function run(make: () => string, attempts: number) {
+  async function generateAndSet() {
     if (busy || !active) return;
     setBusy(true);
     setError("");
@@ -124,12 +119,12 @@ export function PasswordView({
       for (let attempt = 1; ; attempt++) {
         try {
           // Only the first try seals with the Passkey; a redrawn password stores its copy after.
-          await apply(make(), attempt === 1);
+          await apply(randomPassword(), attempt === 1);
           return;
         } catch (failure) {
           // A generated password the NAS still refuses (it contained a name) is simply redrawn.
           const weak = failure instanceof ApiError && failure.code === "nas_password_too_weak";
-          if (!weak || attempt >= attempts) throw failure;
+          if (!weak || attempt >= 3) throw failure;
         }
       }
     } catch (failure) {
@@ -162,21 +157,12 @@ export function PasswordView({
         <ActionRow
           icon={Sparkles}
           label="產生並設定新密碼"
-          busy={busy && !manual}
+          busy={busy}
           disabled={slow || !active}
           onClick={() => !busy && setConfirming(true)}
         />
-        {!manual && (
-          <ActionRow
-            icon={PenLine}
-            label="自己輸入密碼"
-            disabled={slow || !active}
-            onClick={() => !busy && setManual(true)}
-            chevron
-          />
-        )}
       </Section>
-      {error && !manual && (
+      {error && (
         <p role="alert" className="mt-2 px-1 text-sm text-destructive">
           {error}
         </p>
@@ -190,19 +176,9 @@ export function PasswordView({
         onConfirm={() => {
           // Close first: re-verification may need its own dialog.
           setConfirming(false);
-          void run(randomPassword, 3);
+          void generateAndSet();
         }}
       />
-
-      {manual && (
-        <ManualPassword
-          account={account}
-          busy={busy}
-          error={error}
-          onSubmit={(password) => void run(() => password, 1)}
-          onTyping={() => setError("")}
-        />
-      )}
     </div>
   );
 }
@@ -297,150 +273,4 @@ function AppliedView({
       </m.div>
     </div>
   );
-}
-
-function ManualPassword({
-  account,
-  busy,
-  error,
-  onSubmit,
-  onTyping,
-}: {
-  account: NasAccount;
-  busy: boolean;
-  error: string;
-  onSubmit: (password: string) => void;
-  onTyping: () => void;
-}) {
-  const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
-  const slow = useDelayedPending(busy);
-  // The NAS's score for one exact password; stale once the password changes.
-  const [scoredFor, setScoredFor] = useState<{ password: string; result: Strength | null } | null>(
-    null,
-  );
-  const [checkError, setCheckError] = useState("");
-  const latest = useRef("");
-  const input = useRef<HTMLInputElement>(null);
-  const active = account.status === "ACTIVE";
-  const longEnough = password.length >= 16 && new TextEncoder().encode(password).length <= 127;
-  const strength = scoredFor?.password === password ? scoredFor.result : null;
-  const checking = longEnough && active && scoredFor?.password !== password;
-
-  useEffect(() => input.current?.focus(), []);
-  // Ask the NAS to score the password once typing pauses.
-  useEffect(() => {
-    latest.current = password;
-    if (!longEnough || !active) return;
-    const timer = setTimeout(async () => {
-      try {
-        const result = await checkNasPassword(password);
-        if (latest.current === password) setScoredFor({ password, result });
-      } catch (failure) {
-        if (latest.current !== password) return;
-        setScoredFor({ password, result: null });
-        setCheckError(errorMessage(failure, "暫時無法檢查密碼強度。"));
-      }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [password, longEnough, active]);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!busy && strength?.acceptable) onSubmit(password);
-  }
-
-  const scored = strength !== null;
-  const strong = scored && strength.score === 4 && strength.entropy >= 60;
-  const state = (ok: boolean | null): Check =>
-    ok === null ? (checking ? "wait" : "idle") : ok ? "ok" : "bad";
-  const checks: { label: string; state: Check }[] = [
-    { label: "至少 16 個字元", state: password ? (longEnough ? "ok" : "bad") : "idle" },
-    { label: "NAS 評為最高強度", state: state(scored ? strong : null) },
-    {
-      label: "不含姓名、帳號或 Email",
-      // Only the server knows these; a strong password it still refuses contains one.
-      state: state(scored && strong ? strength.acceptable : null),
-    },
-  ];
-
-  return (
-    <form onSubmit={submit} className="mt-8">
-      <Section caption="自訂密碼">
-        <FieldRow
-          id="nas-password"
-          label="密碼"
-          hint={password ? <span id="nas-password-state">尚未儲存</span> : undefined}
-        >
-          <span className="flex items-center">
-            <input
-              ref={input}
-              id="nas-password"
-              type={visible ? "text" : "password"}
-              value={password}
-              autoComplete="new-password"
-              spellCheck={false}
-              autoCapitalize="off"
-              maxLength={127}
-              disabled={slow || !active}
-              readOnly={busy}
-              aria-describedby={password ? "nas-password-state" : undefined}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setCheckError("");
-                onTyping();
-              }}
-              className={cn(insetControl, "font-mono text-[16px] tracking-tight md:text-[16px]")}
-            />
-            <button
-              type="button"
-              aria-label={visible ? "隱藏密碼" : "顯示密碼"}
-              aria-pressed={visible}
-              onClick={() => setVisible(!visible)}
-              className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted"
-            >
-              {visible ? (
-                <EyeOff className="size-4" aria-hidden />
-              ) : (
-                <Eye className="size-4" aria-hidden />
-              )}
-            </button>
-          </span>
-        </FieldRow>
-      </Section>
-
-      <Section label="密碼條件">
-        {checks.map((item) => (
-          <ValueRow
-            key={item.label}
-            leading={<CheckIcon state={item.state} />}
-            label={item.label}
-            muted={item.state === "idle" || item.state === "wait"}
-          />
-        ))}
-      </Section>
-
-      <SaveBar
-        label="儲存密碼"
-        busy={busy}
-        disabled={!active || !strength?.acceptable}
-        error={error || checkError}
-      />
-    </form>
-  );
-}
-
-function CheckIcon({ state }: { state: Check }) {
-  if (state === "wait")
-    return (
-      <DelayedSpinner
-        pending
-        label="檢查中"
-        className="size-4 text-muted-foreground"
-        fallback={<Circle className="size-4 text-muted-foreground/50" aria-label="檢查中" />}
-      />
-    );
-  if (state === "ok") return <Check className="size-4 text-success" aria-label="符合" />;
-  if (state === "bad") return <X className="size-4 text-destructive" aria-label="不符合" />;
-  return <Circle className="size-4 text-muted-foreground/50" aria-hidden />;
 }
