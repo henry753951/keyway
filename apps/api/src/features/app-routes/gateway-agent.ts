@@ -7,7 +7,7 @@ import { ReservedLimiter, type Tombstones } from "./reserved-paths.ts";
 import { PolicyTable } from "./access-policy.ts";
 import type { IdentitySigner } from "./gateway-identity.ts";
 import {
-  renderTraefik,
+  serializeTraefik,
   routeRoutingHash,
   routingProjection,
   type RenderOptions,
@@ -80,7 +80,7 @@ export async function runAgent(settings: AgentSettings) {
   };
   const writer = new TraefikWriter({
     path: settings.GATEWAY_DYNAMIC_FILE,
-    render: (projection) => `${JSON.stringify(renderTraefik(projection, options), null, 2)}\n`,
+    render: (projection) => serializeTraefik(projection, options),
     write: (path, contents) => writeAtomically(path, contents, 0o640),
   });
   writer.onWritten = () => settleRouting();

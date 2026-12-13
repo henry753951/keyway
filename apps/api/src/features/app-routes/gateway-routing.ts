@@ -178,3 +178,12 @@ export function renderTraefik(projection: RoutingProjection, options: RenderOpti
   }
   return { http: { routers, services, middlewares, serversTransports: transports } };
 }
+
+/** Traefik rejects empty maps and retains the previous file, including its last route. */
+export function serializeTraefik(projection: RoutingProjection, options: RenderOptions) {
+  const { http } = renderTraefik(projection, options);
+  const config = projection.routes.length
+    ? { http }
+    : { http: { services: http.services, serversTransports: http.serversTransports } };
+  return JSON.stringify(config, null, 2) + "\n";
+}

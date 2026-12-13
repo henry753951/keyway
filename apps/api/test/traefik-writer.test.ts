@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import test from "node:test";
 import type { GatewayConfig } from "../src/features/app-routes/gateway-config.ts";
-import { renderTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
+import { serializeTraefik, routingProjection } from "../src/features/app-routes/gateway-routing.ts";
 import { TraefikWriter } from "../src/features/app-routes/traefik-writer.ts";
 import type { GatewayRoute } from "../src/features/app-routes/gateway-config.ts";
 
@@ -35,9 +35,24 @@ const config: GatewayConfig = {
   ],
 };
 const render = (projection: ReturnType<typeof routingProjection>) =>
-  JSON.stringify(
-    renderTraefik(projection, { authUrl: "http://127.0.0.1:8082", certResolver: "le" }),
-  );
+  serializeTraefik(projection, { authUrl: "http://127.0.0.1:8082", certResolver: "le" });
+
+test("removing the last route omits empty maps from the Traefik file", async () => {
+  const h = await harness();
+  try {
+    h.writer.update(routingProjection(config));
+    await h.writer.flush();
+    assert.equal(Object.keys(JSON.parse(await readFile(h.path, "utf8")).http.routers).length, 2);
+    h.writer.update(routingProjection({ ...config, routes: [] }));
+    await h.writer.flush();
+    const { http } = JSON.parse(await readFile(h.path, "utf8"));
+    assert.equal(http.routers, undefined);
+    assert.equal(http.middlewares, undefined);
+    assert.deepEqual(Object.keys(http.services), ["gateway-auth"]);
+  } finally {
+    await h.done();
+  }
+});
 
 async function harness(coalesceMs = 30) {
   const root = await mkdtemp(join(tmpdir(), "traefik-writer-"));
